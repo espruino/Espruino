@@ -32,6 +32,9 @@
 #include "esp_sntp.h"
 #include "esp_mac.h"
 #include "nvs_flash.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 #include "lwip/dns.h"
 #include "jsinteractive.h"
@@ -41,6 +44,7 @@
 #include "jswrap_storage.h"
 
 #include "jsutils.h"
+#include "jshardware.h"
 
 #define UNUSED(x) (void)(x)
 
@@ -70,6 +74,15 @@ static JsVar *g_jsPingCallback;
 // A callback function to be invoked on gethostbyname responses.
 static JsVar *g_jsHostByNameCallback;
 
+// Ping settings. One ping session reports WIFI_PING_COUNT results through the single g_jsPingCallback.
+#define WIFI_PING_COUNT       5    // pings per Wifi.ping() call
+#define WIFI_PING_TIMEOUT_MS  1000 // ms until a ping counts as timed out
+#define WIFI_PING_INTERVAL_MS 500  // ms between pings
+
+// Is a Wifi.ping() still waiting for its results? Only touched on the interpreter task.
+static bool g_pingActive = false;
+static JsSysTime g_pingStartTime;
+
 // A callback function to be invoked when we complete an access point scan.
 static JsVar *g_jsScanCallback;
 
@@ -94,6 +107,83 @@ static int g_retryCounter = 0;
 
 /// Should WIFI_EVENT_STA_START complete a pending Wifi.connect() request?
 static bool g_connectAfterStaStart = false;
+
+//===== Cross-task event queue
+/* ESP-IDF calls us back from tasks other than the Espruino interpreter task:
+ *  - WIFI_EVENT / IP_EVENT handlers run on the esp_event loop task
+ *  - dns_gethostbyname callbacks run on the lwIP tcpip_thread
+ *  - esp_ping callbacks run on the esp_ping task
+ * Espruino's JsVar memory (and the g_js*Callback globals) may only be touched from the
+ * interpreter task, so those callbacks must not use them. Instead they copy plain C data
+ * into a WifiQueueMsg and post it with wifiQueuePost(). jswrap_esp32_wifi_idle() drains
+ * the queue on the interpreter task, where wifi_process_msg() does all the JsVar work. */
+typedef enum {
+  WQ_STA_DISCONNECTED,
+  WQ_STA_CONNECTED,
+  WQ_GOT_IP,
+#if CONFIG_LWIP_IPV6
+  WQ_GOT_IP6,
+#endif
+  WQ_AP_STACONNECTED,
+  WQ_AP_STADISCONNECTED,
+  WQ_AP_START,
+  WQ_AP_STOP,
+  WQ_SCAN_DONE,
+  WQ_DNS_RESULT,
+  WQ_PING
+} WifiQueueType;
+
+typedef struct {
+  WifiQueueType type;
+  union {
+    wifi_event_sta_disconnected_t staDisconnected;
+    wifi_event_sta_connected_t staConnected;
+    ip_event_got_ip_t gotIp;
+#if CONFIG_LWIP_IPV6
+    ip_event_got_ip6_t gotIp6;
+#endif
+    uint8_t mac[6];
+    struct {
+      wifi_ap_record_t *list; ///< malloc'd by the poster, freed by whoever consumes the message
+      uint16_t count;
+    } scan;
+    struct {
+      bool valid;
+      ip_addr_t ip;
+    } dns;
+    struct {
+      uint32_t transmitted, received, totalTimeMs, bytesReceived, elapsedMs;
+    } ping;
+  } u;
+} WifiQueueMsg;
+
+#define WIFI_QUEUE_LEN 16
+static QueueHandle_t g_wifiQueue = NULL;
+/// Set if a message had to be dropped because the queue was full (reported from the idle handler)
+static volatile bool g_wifiQueueOverflow = false;
+/// Sequence number for ping events (interpreter task only)
+static uint8_t g_seq_no;
+
+/** Post a message to the interpreter task. Safe to call from any FreeRTOS task (not from an ISR).
+ * Never touches JsVars. Returns false (and flags an overflow) if the message was dropped. */
+static bool wifiQueuePost(const WifiQueueMsg *msg) {
+  if (!g_wifiQueue || xQueueSend(g_wifiQueue, msg, 0) != pdTRUE) {
+    g_wifiQueueOverflow = true;
+    return false;
+  }
+  jshHadEvent(); // wake the interpreter task if it is sleeping
+  return true;
+}
+
+/// Throw away anything still queued (eg. after a soft reset). Interpreter task only.
+static void wifiQueueFlush() {
+  if (!g_wifiQueue) return;
+  WifiQueueMsg msg;
+  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE) {
+    if (msg.type == WQ_SCAN_DONE) free(msg.u.scan.list);
+  }
+  g_wifiQueueOverflow = false;
+}
 
 #define EXPECT_CB_EXCEPTION(jsCB)   jsExceptionHere(JSET_ERROR, "Expecting callback function but got %v", jsCB)
 #define EXPECT_OPT_EXCEPTION(jsOPT) jsExceptionHere(JSET_ERROR, "Expecting Object, got %t", jsOPT)
@@ -200,6 +290,16 @@ const char *wifiReasonToString(int r) {
     case WIFI_REASON_NO_AP_FOUND: return "NO_AP_FOUND";
     case WIFI_REASON_HANDSHAKE_TIMEOUT: return "HANDSHAKE_TIMEOUT";
     case WIFI_REASON_AUTH_FAIL: return "AUTH_FAIL";
+    case WIFI_REASON_BSS_TRANSITION_DISASSOC: return "BSS_TRANSITION_DISASSOC";
+    case WIFI_REASON_ASSOC_FAIL: return "ASSOC_FAIL";
+    case WIFI_REASON_CONNECTION_FAIL: return "CONNECTION_FAIL";
+    case WIFI_REASON_AP_TSF_RESET: return "AP_TSF_RESET";
+    case WIFI_REASON_ROAMING: return "ROAMING";
+    case WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG: return "ASSOC_COMEBACK_TIME_TOO_LONG";
+    case WIFI_REASON_SA_QUERY_TIMEOUT: return "SA_QUERY_TIMEOUT";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY: return "NO_AP_FOUND_W_COMPATIBLE_SECURITY";
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: return "NO_AP_FOUND_IN_AUTHMODE_THRESHOLD";
+    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD: return "NO_AP_FOUND_IN_RSSI_THRESHOLD";
     default: return "Unknown reason";
   }
 }
@@ -292,58 +392,6 @@ static char *wifiErrorToString(esp_err_t err){
   return (char *) esp_err_to_name(err);
 }
 
-/// Callback function that is invoked at the culmination of a scan.
-static void event_handler_scan_done() {
-  /**
-   * Create a JsVar that is an array of JS objects where each JS object represents a
-   * retrieved access point set of information.   The structure of a record will be:
-   * o authMode
-   * o isHidden
-   * o rssi
-   * o channel
-   * o ssid
-   * When the array has been built, invoke the callback function passing in the array
-   * of records.
-   */
-  if (g_jsScanCallback == NULL)
-    return;
-  uint16_t apCount;
-  ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&apCount));
-  JsVar *jsAccessPointArray = jsvNewArray(NULL, 0);
-  if (apCount > 0) {
-    wifi_ap_record_t *list = (wifi_ap_record_t *)malloc(sizeof(wifi_ap_record_t) * apCount);
-    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&apCount, list));
-    int i;
-    for (i=0; i<apCount; i++) {
-      JsVar *jsCurrentAccessPoint = jsvNewObject();
-      jsvObjectSetIntChild(jsCurrentAccessPoint, "rssi", list[i].rssi);
-      jsvObjectSetStringChild(jsCurrentAccessPoint, "authMode", authModeToString(list[i].authmode));
-
-      // The SSID may **NOT** be NULL terminated ... so handle that.
-      char temp[sizeof(list[i].ssid) + 1] = {0}; // zero-fill array
-      memcpy(temp, list[i].ssid, sizeof(list[i].ssid));
-      jsvObjectSetStringChild(jsCurrentAccessPoint, "ssid", temp);
-      sprintf(temp, MACSTR, MAC2STR(list[i].bssid));
-      jsvObjectSetStringChild(jsCurrentAccessPoint, "mac", temp);
-      sprintf(temp, "%d", list[i].primary);
-      jsvObjectSetStringChild(jsCurrentAccessPoint, "channel", temp);
-      // Detect hidden SSIDs (length 0 or first byte is empty)
-      bool isHidden = (list[i].ssid[0] == '\0');
-      jsvObjectSetBoolChild(jsCurrentAccessPoint, "isHidden", isHidden);
-      jsvArrayPushAndUnLock(jsAccessPointArray, jsCurrentAccessPoint);
-    }
-    free(list);
-  } // Number of access points > 0
-
-  // We have now completed the scan callback, so now we can invoke the JS callback.
-  JsVar *params[1] = { jsAccessPointArray };
-  jsiQueueEvents(NULL, g_jsScanCallback, params, 1);
-
-  jsvUnLock2(jsAccessPointArray, g_jsScanCallback);
-  g_jsScanCallback = NULL;
-}
-
-
 /** Get the global object for the Wifi library/module, this is used in order to send the
  * "on event" callbacks to the handlers.
  */
@@ -389,49 +437,134 @@ void stopWifiIfIdle() {
   }
 }
 
-/**
- * Wifi event handler
- * Here we get invoked whenever a WiFi event is received from the ESP32 WiFi subsystem. */
-static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
-  jsDebug(DBG_INFO, "Event: %s (%d)\n", event_base == WIFI_EVENT ? wifiEventToString(event_id) : "OTHER", event_id);
-  if (event_base == WIFI_EVENT && event_id >= WIFI_EVENT_MAX) {
-    jsDebug(DBG_INFO, "Internal event ");
+/** Hand the access points found by a scan to the JS callback.
+ * Interpreter task only. Takes ownership of (and frees) list. */
+static void wifi_process_scan_done(wifi_ap_record_t *list, uint16_t apCount) {
+  /**
+   * Create a JsVar that is an array of JS objects where each JS object represents a
+   * retrieved access point set of information.   The structure of a record will be:
+   * o authMode
+   * o isHidden
+   * o rssi
+   * o channel
+   * o ssid
+   * When the array has been built, invoke the callback function passing in the array
+   * of records.
+   */
+  if (g_jsScanCallback == NULL) {
+    free(list);
+    return;
   }
-  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-    wifi_event_sta_disconnected_t *disconnected = (wifi_event_sta_disconnected_t*)event_data;
-    if (--g_retryCounter > 0 ) {
-      esp_wifi_connect();
-      jsDebug(DBG_INFO, "retry to AP connect\n");
-    } else {
-      g_isStaConnected = false; // Flag as disconnected
-      g_lastEventStaDisconnected = *disconnected; // Save the last disconnected info
-      if (jsvIsFunction(g_jsDisconnectCallback)) {
-        jsiQueueEvents(NULL, g_jsDisconnectCallback, NULL, 0);
-        jsvUnLock(g_jsDisconnectCallback);
-        g_jsDisconnectCallback = NULL;
-      }
-      JsVar *jsDetails = jsvNewObject();
+  JsVar *jsAccessPointArray = jsvNewArray(NULL, 0);
+  for (int i=0; i<apCount; i++) {
+    JsVar *jsCurrentAccessPoint = jsvNewObject();
+    jsvObjectSetIntChild(jsCurrentAccessPoint, "rssi", list[i].rssi);
+    jsvObjectSetStringChild(jsCurrentAccessPoint, "authMode", authModeToString(list[i].authmode));
 
-      char temp[33];
-      memcpy(temp, disconnected->ssid, 32);
-      temp[32] = '\0';
-      jsvObjectSetStringChild(jsDetails, "ssid", temp);
-      sprintf(temp, MACSTR, MAC2STR(disconnected->bssid));
-      jsvObjectSetStringChild(jsDetails, "mac", temp);
-      sprintf(temp, "%d",disconnected->reason);
-      jsvObjectSetStringChild(jsDetails, "reason", temp);
-      jsvObjectSetStringChild(jsDetails, "msg", wifiReasonToString(disconnected->reason));
-      sendWifiEvent("#ondisconnected", jsDetails);
-      if (g_jsGotIpCallback) {
-        /* If we were connecting, g_jsGotIpCallback is set. If we fail (eg this event is fired) then we
-        should call the callback with the first argument as the error */
-        queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewFromString(wifiReasonToString(disconnected->reason)), NULL);
-      }
-      stopWifiIfIdle();
+    // The SSID may **NOT** be NULL terminated ... so handle that.
+    char temp[sizeof(list[i].ssid) + 1] = {0}; // zero-fill array
+    memcpy(temp, list[i].ssid, sizeof(list[i].ssid));
+    jsvObjectSetStringChild(jsCurrentAccessPoint, "ssid", temp);
+    sprintf(temp, MACSTR, MAC2STR(list[i].bssid));
+    jsvObjectSetStringChild(jsCurrentAccessPoint, "mac", temp);
+    sprintf(temp, "%d", list[i].primary);
+    jsvObjectSetStringChild(jsCurrentAccessPoint, "channel", temp);
+    // Detect hidden SSIDs (length 0 or first byte is empty)
+    bool isHidden = (list[i].ssid[0] == '\0');
+    jsvObjectSetBoolChild(jsCurrentAccessPoint, "isHidden", isHidden);
+    jsvArrayPushAndUnLock(jsAccessPointArray, jsCurrentAccessPoint);
+  }
+  free(list);
+
+  // We have now completed the scan callback, so now we can invoke the JS callback.
+  JsVar *params[1] = { jsAccessPointArray };
+  jsiQueueEvents(NULL, g_jsScanCallback, params, 1);
+
+  jsvUnLock2(jsAccessPointArray, g_jsScanCallback);
+  g_jsScanCallback = NULL;
+}
+
+/// Pass the result of a DNS lookup (ipAddr may be NULL on failure) to the JS callback. Interpreter task only.
+static void wifi_dns_result_to_js(const ip_addr_t *ipAddr) {
+  queueWifiCallbackAndUnLock(&g_jsHostByNameCallback, ipToString(ipAddr), NULL);
+}
+
+/** Is a ping session still delivering results? It is finished when the last result has been
+ * handled. If that result never arrives (e.g. the event queue overflowed) the flag expires after
+ * the time the session can take at most, so Wifi.ping() can't stay blocked for ever. */
+static bool wifiPingInProgress() {
+  if (!g_pingActive) return false;
+  JsSysTime maxTime = jshGetTimeFromMilliseconds(
+      WIFI_PING_COUNT * (WIFI_PING_TIMEOUT_MS + WIFI_PING_INTERVAL_MS) + 2000);
+  if (jshGetSystemTime() - g_pingStartTime > maxTime) g_pingActive = false;
+  return g_pingActive;
+}
+
+/// Build the JS ping response object and pass it to the ping callback. Interpreter task only.
+static void wifi_process_ping(const WifiQueueMsg *msg) {
+  jsDebug(DBG_INFO, "espruino_ping_event\n");
+
+  uint32_t transmitted = msg->u.ping.transmitted;
+  uint32_t received = msg->u.ping.received;
+  // The last result of the session: a new Wifi.ping() is allowed from here on (also from the callback)
+  if (transmitted >= WIFI_PING_COUNT) g_pingActive = false;
+  if (g_jsPingCallback == NULL) return;
+
+  JsVar *jsPingResponse = jsvNewObject();
+  if (!jsPingResponse) return;
+
+  jsvObjectSetIntChild(jsPingResponse, "totalCount", transmitted);
+  jsvObjectSetIntChild(jsPingResponse, "totalBytes", received * msg->u.ping.bytesReceived);
+  jsvObjectSetIntChild(jsPingResponse, "totalTime", msg->u.ping.totalTimeMs);
+  jsvObjectSetIntChild(jsPingResponse, "respTime", msg->u.ping.elapsedMs);
+  jsvObjectSetIntChild(jsPingResponse, "seqNo", ++g_seq_no);
+  jsvObjectSetIntChild(jsPingResponse, "timeoutCount", (transmitted > received) ? (transmitted - received) : 0);
+  jsvObjectSetIntChild(jsPingResponse, "bytes", msg->u.ping.bytesReceived);
+  jsvObjectSetIntChild(jsPingResponse, "error", (transmitted > received) ? (transmitted - received) : 0);
+
+  JsVar *params[1];
+  params[0] = jsPingResponse;
+  jsiQueueEvents(NULL, g_jsPingCallback, params, 1);
+  jsvUnLock(jsPingResponse);
+}
+
+/** Handle one queued event. Runs on the interpreter task (from jswrap_esp32_wifi_idle), so this is
+ * where all the JsVar work happens. */
+static void wifi_process_msg(const WifiQueueMsg *msg) {
+  switch (msg->type) {
+  case WQ_STA_DISCONNECTED: {
+    const wifi_event_sta_disconnected_t *disconnected = &msg->u.staDisconnected;
+    jsDebug(DBG_INFO, "Event: STA_DISCONNECTED\n");
+    g_isStaConnected = false; // Flag as disconnected
+    g_lastEventStaDisconnected = *disconnected; // Save the last disconnected info
+    if (jsvIsFunction(g_jsDisconnectCallback)) {
+      jsiQueueEvents(NULL, g_jsDisconnectCallback, NULL, 0);
+      jsvUnLock(g_jsDisconnectCallback);
+      g_jsDisconnectCallback = NULL;
     }
-  } else
-  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
-    wifi_event_sta_connected_t* connected = (wifi_event_sta_connected_t*)event_data;
+    JsVar *jsDetails = jsvNewObject();
+
+    char temp[33];
+    memcpy(temp, disconnected->ssid, 32);
+    temp[32] = '\0';
+    jsvObjectSetStringChild(jsDetails, "ssid", temp);
+    sprintf(temp, MACSTR, MAC2STR(disconnected->bssid));
+    jsvObjectSetStringChild(jsDetails, "mac", temp);
+    sprintf(temp, "%d",disconnected->reason);
+    jsvObjectSetStringChild(jsDetails, "reason", temp);
+    jsvObjectSetStringChild(jsDetails, "msg", wifiReasonToString(disconnected->reason));
+    sendWifiEvent("#ondisconnected", jsDetails);
+    jsvUnLock(jsDetails);
+    if (g_jsGotIpCallback) {
+      /* If we were connecting, g_jsGotIpCallback is set. If we fail (eg this event is fired) then we
+      should call the callback with the first argument as the error */
+      queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewFromString(wifiReasonToString(disconnected->reason)), NULL);
+    }
+    stopWifiIfIdle();
+    break;
+  }
+  case WQ_STA_CONNECTED: {
+    const wifi_event_sta_connected_t *connected = &msg->u.staConnected;
     g_isStaConnected = true; // Flag us as connected.
     g_lastEventStaConnected = *connected; // Save the last connected info
     // Publish the on("associated") event to any one who has registered an interest.
@@ -445,7 +578,106 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
     sprintf(temp, "%d", connected->channel);
     jsvObjectSetStringChild(jsDetails, "channel", temp);
     sendWifiEvent("#onassociated", jsDetails);
+    jsvUnLock(jsDetails);
+    break;
+  }
+  case WQ_GOT_IP: {
+    const ip_event_got_ip_t *ipevent = &msg->u.gotIp;
+    JsVar *jsDetails = jsvNewObject();
+    char temp[40]; // max: "xxx.xxx.xxx.xxx\0"
+    sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.ip));
+    jsvObjectSetStringChild(jsDetails, "ip", temp);
+    sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.netmask));
+    jsvObjectSetStringChild(jsDetails, "netmask", temp);
+    sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.gw));
+    jsvObjectSetStringChild(jsDetails, "gw", temp);
+    jsDebug(DBG_INFO, "Wifi: About to emit connect!\n");
+    sendWifiEvent("#onconnected", jsDetails);
+    queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewNull(), jsDetails);
+    break;
+  }
+#if CONFIG_LWIP_IPV6
+  case WQ_GOT_IP6: {
+    esp_ip6_addr_t ip = msg->u.gotIp6.ip6_info.ip;
+    JsVar *jsDetails = jsvNewObject();
+    jsvObjectSetChildAndUnLock(jsDetails, "ip", jsvVarPrintf(IPV6STR,IPV62STR(ip)));
+    jsvObjectSetBoolChild(jsDetails, "ipv6", true);
+    jsDebug(DBG_INFO, "Wifi: About to emit connect!\n");
+    sendWifiEvent("#onconnected", jsDetails);
+    queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewNull(), jsDetails);
+    break;
+  }
+#endif
+  case WQ_AP_STACONNECTED:
+  case WQ_AP_STADISCONNECTED: {
+    JsVar *jsDetails = jsvNewObject();
+    char temp[18]; // "xx:xx:xx:xx:xx:xx\0"
+    sprintf(temp, MACSTR, MAC2STR(msg->u.mac));
+    jsvObjectSetStringChild(jsDetails, "mac", temp);
+    sendWifiEvent(msg->type == WQ_AP_STACONNECTED ? "#onsta_joined" : "#onsta_left", jsDetails);
+    jsvUnLock(jsDetails);
+    break;
+  }
+  case WQ_AP_START: {
+    // Called when we have started being an access point.
+    g_isAPStarted = true;
+    queueWifiCallbackAndUnLock(&g_jsAPStartedCallback, jsvNewNull(), NULL);
+    // Wifi.on("ap_started", function() {...}): also fires when the AP is restarted by the system
+    JsVar *jsDetails = jsvNewObject();
+    sendWifiEvent("#onap_started", jsDetails);
+    jsvUnLock(jsDetails);
+    break;
+  }
+  case WQ_AP_STOP: {
+    // Called when we have stopped being an access point.
+    g_isAPStarted = false;
+    // Wifi.on("ap_stopped", function() {...})
+    JsVar *jsDetails = jsvNewObject();
+    sendWifiEvent("#onap_stopped", jsDetails);
+    jsvUnLock(jsDetails);
+    stopWifiIfIdle();
+    break;
+  }
+  case WQ_SCAN_DONE:
+    /* Called when a previous network scan has completed.  Here we check to see if we have
+      a registered callback that is interested in being called when a scan has completed
+      and, if we do, we build the parameters for that callback and then invoke it.
+      The access point list was already fetched from the driver by the event handler. */
+    wifi_process_scan_done(msg->u.scan.list, msg->u.scan.count);
+    stopWifiIfIdle();
+    break;
+  case WQ_DNS_RESULT:
+    wifi_dns_result_to_js(msg->u.dns.valid ? &msg->u.dns.ip : NULL);
+    break;
+  case WQ_PING:
+    wifi_process_ping(msg);
+    break;
+  }
+}
 
+/**
+ * Wifi event handler
+ * Here we get invoked whenever a WiFi event is received from the ESP32 WiFi subsystem.
+ *
+ * THIS RUNS ON THE esp_event LOOP TASK, NOT THE INTERPRETER TASK. It must not use any JsVar,
+ * jsi* js* function or g_js*Callback variable. It does the plain-C work that has to happen right
+ * away and posts a copy of the event to g_wifiQueue; wifi_process_msg() does the JavaScript side. */
+static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
+  WifiQueueMsg msg;
+  memset(&msg, 0, sizeof(msg));
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    if (--g_retryCounter > 0 ) {
+      esp_wifi_connect();
+    } else {
+      msg.type = WQ_STA_DISCONNECTED;
+      msg.u.staDisconnected = *(wifi_event_sta_disconnected_t*)event_data;
+      wifiQueuePost(&msg);
+    }
+  } else
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+    msg.type = WQ_STA_CONNECTED;
+    msg.u.staConnected = *(wifi_event_sta_connected_t*)event_data;
+    wifiQueuePost(&msg);
 #if CONFIG_LWIP_IPV6
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_create_ip6_linklocal(netif); // IPv6 startup
@@ -465,15 +697,11 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
     g_isStaStarted = false;
   } else
   if (event_base == IP_EVENT && (event_id == IP_EVENT_STA_GOT_IP || event_id==IP_EVENT_GOT_IP6)) {
-    ip_event_got_ip_t* ipevent = (ip_event_got_ip_t*)event_data;
-    JsVar *jsDetails = jsvNewObject();
-    char temp[40]; // max: "xxx.xxx.xxx.xxx\0"
 #if CONFIG_LWIP_IPV6
     if (event_id == IP_EVENT_GOT_IP6) {
-      ip_event_got_ip6_t* ip6event = (ip_event_got_ip6_t*)event_data;
-      esp_ip6_addr_t ip = ip6event->ip6_info.ip;
-      jsvObjectSetChildAndUnLock(jsDetails, "ip", jsvVarPrintf(IPV6STR,IPV62STR(ip)));
-      jsvObjectSetBoolChild(jsDetails, "ipv6", true);
+      msg.type = WQ_GOT_IP6;
+      msg.u.gotIp6 = *(ip_event_got_ip6_t*)event_data;
+      wifiQueuePost(&msg);
       // DNS may not be set on some routers - default to Google IPv6
       ip_addr_t dns_v6;
       dns_v6.type = IPADDR_TYPE_V6;
@@ -482,18 +710,12 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
       dns_setserver(0, &dns_v6);
     } else
 #endif
-    {
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.ip));
-      jsvObjectSetStringChild(jsDetails, "ip", temp);
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.netmask));
-      jsvObjectSetStringChild(jsDetails, "netmask", temp);
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.gw));
-      jsvObjectSetStringChild(jsDetails, "gw", temp);
+    if (event_id == IP_EVENT_STA_GOT_IP) {
+      msg.type = WQ_GOT_IP;
+      msg.u.gotIp = *(ip_event_got_ip_t*)event_data;
+      wifiQueuePost(&msg);
     }
-    jsDebug(DBG_INFO, "Wifi: About to emit connect!\n");
-    sendWifiEvent("#onconnected", jsDetails);
-    queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewNull(), jsDetails);
-    // start mDNS
+    // start mDNS (no JsVars involved)
     const char * hostname = NULL;
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_err_t err = esp_netif_get_hostname(netif, &hostname);
@@ -503,41 +725,42 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
     }
   } else
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STACONNECTED) {
-    wifi_event_ap_staconnected_t* sta_connected = (wifi_event_ap_staconnected_t*)event_data;
-    JsVar *jsDetails = jsvNewObject();
-    char temp[18]; // "xx:xx:xx:xx:xx:xx\0"
-    sprintf(temp, MACSTR, MAC2STR(sta_connected->mac));
-    jsvObjectSetStringChild(jsDetails, "mac", temp);
-    sendWifiEvent("#onsta_joined", jsDetails);
-    jsvUnLock(jsDetails);
+    msg.type = WQ_AP_STACONNECTED;
+    memcpy(msg.u.mac, ((wifi_event_ap_staconnected_t*)event_data)->mac, sizeof(msg.u.mac));
+    wifiQueuePost(&msg);
   } else
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STADISCONNECTED) {
-    wifi_event_ap_stadisconnected_t* sta_disconnected = (wifi_event_ap_stadisconnected_t*)event_data;
-    JsVar *jsDetails = jsvNewObject();
-    char temp[18]; // "xx:xx:xx:xx:xx:xx\0"
-    sprintf(temp, MACSTR, MAC2STR(sta_disconnected->mac));
-    jsvObjectSetStringChild(jsDetails, "mac", temp);
-    sendWifiEvent("#onsta_left", jsDetails);
-    jsvUnLock(jsDetails);
+    msg.type = WQ_AP_STADISCONNECTED;
+    memcpy(msg.u.mac, ((wifi_event_ap_stadisconnected_t*)event_data)->mac, sizeof(msg.u.mac));
+    wifiQueuePost(&msg);
   } else
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_SCAN_DONE) {
-    /* Called when a previous network scan has completed.  Here we check to see if we have
-      a registered callback that is interested in being called when a scan has completed
-      and, if we do, we build the parameters for that callback and then invoke it.  */
-    event_handler_scan_done();
-    stopWifiIfIdle();
+    /* The scan results are only held by the driver until the next stop/scan, so fetch them here,
+     * while we are sure they are still valid. Only g_jsScanCallback's pointer value is read, the
+     * JsVar behind it is not touched. The list is handed to the interpreter task, which frees it. */
+    msg.type = WQ_SCAN_DONE;
+    if (g_jsScanCallback != NULL) {
+      uint16_t apCount = 0;
+      ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&apCount));
+      if (apCount > 0) {
+        wifi_ap_record_t *list = (wifi_ap_record_t *)malloc(sizeof(wifi_ap_record_t) * apCount);
+        if (list) {
+          ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&apCount, list));
+          msg.u.scan.list = list;
+          msg.u.scan.count = apCount;
+        }
+      }
+    }
+    if (!wifiQueuePost(&msg)) free(msg.u.scan.list);
   } else
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_START) {
-    // Called when we have started being an access point.
-    g_isAPStarted = true;
-    queueWifiCallbackAndUnLock(&g_jsAPStartedCallback, jsvNewNull(), NULL);
+    msg.type = WQ_AP_START;
+    wifiQueuePost(&msg);
   } else
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STOP) {
-    // Called when we have stopped being an access point.
-    g_isAPStarted = false;
-    stopWifiIfIdle();
-  } else
-    jsDebug(DBG_INFO, "Wifi: event_handler -> NOT HANDLED EVENT: %d:%d\n", event_base, event_id );
+    msg.type = WQ_AP_STOP;
+    wifiQueuePost(&msg);
+  }
 }
 
 /**
@@ -545,6 +768,8 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
  * handler.
  */
 void esp32_wifi_init() {
+  if (!g_wifiQueue) g_wifiQueue = xQueueCreate(WIFI_QUEUE_LEN, sizeof(WifiQueueMsg));
+  ESP_ERROR_CHECK(g_wifiQueue ? ESP_OK : ESP_ERR_NO_MEM);
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
   esp_netif_create_default_wifi_ap();
@@ -597,9 +822,56 @@ static void queueWifiCallbackAndUnLock(
  */
 void jswrap_esp32_wifi_soft_init() {
   jsDebug(DBG_INFO, "jswrap_esp32_wifi_soft_init()\n");
+  wifiQueueFlush(); // drop events that belong to the previous JS session
   JsNetwork net;
   networkCreate(&net, JSNETWORKTYPE_ESP32); // Set the network type to be ESP32
   networkState = NETWORKSTATE_ONLINE; // Set the global state of the networking to be online
+}
+
+/*JSON{
+  "type":"kill",
+  "generate":"jswrap_esp32_wifi_kill"
+}
+*/
+/**
+ * Release the JS callbacks that the Wifi library keeps locked in C globals. Without this they
+ * survive a reset()/load(), keeping the old functions (and everything they close over) in
+ * memory, and a late event could call a function from the previous program.
+ */
+void jswrap_esp32_wifi_kill() {
+  // Events still queued belong to the program that is going away
+  wifiQueueFlush();
+  g_pingActive = false;
+  JsVar **callbacks[] = {
+    &g_jsDisconnectCallback, &g_jsGotIpCallback, &g_jsPingCallback,
+    &g_jsHostByNameCallback, &g_jsScanCallback, &g_jsAPStartedCallback
+  };
+  for (unsigned int i=0; i<sizeof(callbacks)/sizeof(callbacks[0]); i++) {
+    JsVar *cb = *callbacks[i];
+    *callbacks[i] = NULL; // clear first so nothing else picks up a stale pointer
+    jsvUnLock(cb);
+  }
+}
+
+/*JSON{
+  "type" : "idle",
+  "generate" : "jswrap_esp32_wifi_idle"
+}*/
+/** Called from the Espruino idle loop (interpreter task): process the events that the
+ * ESP-IDF callbacks queued from other tasks. Returns true if anything was handled. */
+bool jswrap_esp32_wifi_idle() {
+  if (!g_wifiQueue) return false;
+  bool handled = false;
+  WifiQueueMsg msg;
+  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE) {
+    wifi_process_msg(&msg);
+    handled = true;
+  }
+  if (g_wifiQueueOverflow) {
+    g_wifiQueueOverflow = false;
+    jsWarn("Wifi: event queue full, some events were dropped");
+  }
+  return handled;
 }
 
 void jswrap_wifi_disconnect(JsVar *jsCallback) {
@@ -1253,9 +1525,6 @@ JsVar *jswrap_wifi_getAPDetails(JsVar *jsCallback) {
 
 void jswrap_wifi_save(JsVar *what) {
   jsDebug(DBG_INFO, "Wifi.save\n");
-  JsVar *o = jsvNewObject();
-  if (!o) return;
-
   if (jsvIsString(what) && jsvIsStringEqual(what, "clear")) {
     JsVar *name = jsvNewFromString(WIFI_CONFIG_STORAGE_NAME);
     jswrap_storage_erase(name);
@@ -1263,6 +1532,9 @@ void jswrap_wifi_save(JsVar *what) {
     jsDebug(DBG_INFO, "Wifi.save(clear)\n");
     return;
   }
+
+  JsVar *o = jsvNewObject();
+  if (!o) return;
 
   // station stuff
   wifi_sta_config_t sta_config;
@@ -1490,37 +1762,17 @@ void jswrap_wifi_setHostname(JsVar *jsHostname, JsVar *jsCallback) {
   }
 }
 
-static uint8_t g_seq_no;
-// Helper function to build the Espruino JS object from IDF5 profiles
+// Called on the esp_ping task, NOT the interpreter task: copy the numbers and queue them, no JsVars.
 static void emit_espruino_ping_event(esp_ping_handle_t hdl, uint32_t elapsed_time) {
-  jsDebug(DBG_INFO, "espruino_ping_event\n");
-  if (g_jsPingCallback == NULL) return;
-
-  uint32_t transmitted = 0;
-  uint32_t received = 0;
-  uint32_t total_time_ms = 0;
-  uint32_t bytes_received = 0;
-
-  esp_ping_get_profile(hdl, ESP_PING_PROF_REQUEST, &transmitted, sizeof(transmitted));
-  esp_ping_get_profile(hdl, ESP_PING_PROF_REPLY, &received, sizeof(received));
-  esp_ping_get_profile(hdl, ESP_PING_PROF_DURATION, &total_time_ms, sizeof(total_time_ms));
-  esp_ping_get_profile(hdl, ESP_PING_PROF_SIZE, &bytes_received, sizeof(bytes_received));
-
-  JsVar *jsPingResponse = jsvNewObject();
-
-  jsvObjectSetIntChild(jsPingResponse, "totalCount", transmitted);
-  jsvObjectSetIntChild(jsPingResponse, "totalBytes", received * bytes_received);
-  jsvObjectSetIntChild(jsPingResponse, "totalTime", total_time_ms);
-  jsvObjectSetIntChild(jsPingResponse, "respTime", elapsed_time);
-  jsvObjectSetIntChild(jsPingResponse, "seqNo", ++g_seq_no);
-  jsvObjectSetIntChild(jsPingResponse, "timeoutCount", (transmitted > received) ? (transmitted - received) : 0);
-  jsvObjectSetIntChild(jsPingResponse, "bytes", bytes_received);
-  jsvObjectSetIntChild(jsPingResponse, "error", (transmitted > received) ? (transmitted - received) : 0);
-
-  JsVar *params[1];
-  params[0] = jsPingResponse;
-  jsiQueueEvents(NULL, g_jsPingCallback, params, 1);
-  jsvUnLock(jsPingResponse);
+  WifiQueueMsg msg;
+  memset(&msg, 0, sizeof(msg));
+  msg.type = WQ_PING;
+  esp_ping_get_profile(hdl, ESP_PING_PROF_REQUEST, &msg.u.ping.transmitted, sizeof(uint32_t));
+  esp_ping_get_profile(hdl, ESP_PING_PROF_REPLY, &msg.u.ping.received, sizeof(uint32_t));
+  esp_ping_get_profile(hdl, ESP_PING_PROF_DURATION, &msg.u.ping.totalTimeMs, sizeof(uint32_t));
+  esp_ping_get_profile(hdl, ESP_PING_PROF_SIZE, &msg.u.ping.bytesReceived, sizeof(uint32_t));
+  msg.u.ping.elapsedMs = elapsed_time;
+  wifiQueuePost(&msg);
 }
 
 // IDF v5 Callback: Executed on successful ICMP Echo Reply
@@ -1559,6 +1811,12 @@ void jswrap_wifi_ping(
   }
   jsDebug(DBG_INFO, "jswrap_wifi_ping(%q)\n", ipToString(&ip));
 
+  // The results of a running session go to g_jsPingCallback, so it can't be replaced meanwhile
+  if (wifiPingInProgress()) {
+    jsExceptionHere(JSET_ERROR, "A ping is already in progress");
+    return;
+  }
+
   // Validate and handle the callback binding
   if (jsvIsUndefined(pingCallback) || jsvIsNull(pingCallback)) {
     jsvUnLock(g_jsPingCallback);
@@ -1574,18 +1832,14 @@ void jswrap_wifi_ping(
 
   // We now have an IP address to ping ... so ping.
 
-  uint32_t ping_count = 5;  //how many pings per report
-  uint32_t ping_timeout = 1000; //mS till we consider it timed out
-  uint32_t ping_delay = 500; //mS between pings
-
   esp_ping_config_t ping_config = ESP_PING_DEFAULT_CONFIG();
   // Run above Espruino's priority-5 interpreter on single-core targets.
   ping_config.task_prio = 6;
   // Assign the target container cleanly to the session configuration
   ping_config.target_addr = ip;
-  ping_config.count = ping_count;
-  ping_config.timeout_ms = ping_timeout;
-  ping_config.interval_ms = ping_delay;
+  ping_config.count = WIFI_PING_COUNT;
+  ping_config.timeout_ms = WIFI_PING_TIMEOUT_MS;
+  ping_config.interval_ms = WIFI_PING_INTERVAL_MS;
   esp_ping_callbacks_t cbs = {
     .on_ping_success = esp5_ping_on_success,
     .on_ping_timeout = esp5_ping_on_timeout,
@@ -1594,6 +1848,8 @@ void jswrap_wifi_ping(
   };
   esp_ping_handle_t ping_handle;
   if (esp_ping_new_session(&ping_config, &cbs, &ping_handle) == ESP_OK) {
+    g_pingActive = true; // before the start, so the first result can't be handled before this is set
+    g_pingStartTime = jshGetSystemTime();
     esp_ping_start(ping_handle);
   } else {
     jsExceptionHere(JSET_ERROR, "Failed to initialize ping session");
@@ -1630,18 +1886,26 @@ void jswrap_wifi_setSNTP(JsVar *jsServer, JsVar *jsZone) {
 }
 
 /**
- * Handle a response from esp_gethostbyname.
- * Invoke the callback function to inform the caller that a hostname has been converted to
- * an IP address.  The callback function should take a parameter that is the IP address.
+ * Handle a response from dns_gethostbyname.
+ * For lookups that were not answered immediately this is called on the lwIP tcpip_thread, NOT the
+ * interpreter task, so just copy the result and queue it. wifi_dns_result_to_js() then invokes the
+ * JS callback (the callback gets the IP address as a parameter).
  */
 static void dnsFoundCallback(
     const char *hostname,    //!< The hostname that was converted to an IP address.
     const ip_addr_t *ipAddr, //!< The ip address retrieved.  This may be 0.
     void *arg                //!< Parameter passed in from espconn_gethostbyname.
   ) {
-
-  jsDebug(DBG_INFO, "Wifi.getHostByName CB - %s 0x%08x\n", hostname, ipAddr );
-  queueWifiCallbackAndUnLock(&g_jsHostByNameCallback, ipToString(ipAddr), NULL);
+  UNUSED(hostname);
+  UNUSED(arg);
+  WifiQueueMsg msg;
+  memset(&msg, 0, sizeof(msg));
+  msg.type = WQ_DNS_RESULT;
+  if (ipAddr) {
+    msg.u.dns.valid = true;
+    msg.u.dns.ip = *ipAddr;
+  }
+  wifiQueuePost(&msg);
 }
 
 void jswrap_wifi_getHostByName(
@@ -1661,10 +1925,12 @@ void jswrap_wifi_getHostByName(
     jsExceptionHere(JSET_ERROR, "Callback is not a function");
     return;
   }
-  // Save the callback, unlocking an old one if needed.
-  jsvUnLock(g_jsHostByNameCallback);
-  g_jsHostByNameCallback = jsCallback;
-  jsvLockAgainSafe(g_jsHostByNameCallback);
+  // The callback is kept until the answer (or failure) arrives, so only one lookup at a time
+  if (g_jsHostByNameCallback != NULL) {
+    jsExceptionHere(JSET_ERROR, "A DNS lookup is already in progress");
+    return;
+  }
+  g_jsHostByNameCallback = jsvLockAgainSafe(jsCallback);
 
   jsvGetString(jsHostname, hostname, sizeof(hostname));
 
@@ -1683,7 +1949,7 @@ void jswrap_wifi_getHostByName(
   if (err) jsDebug(DBG_INFO,"err = %d (%s)\n", err, esp_err_to_name(err));
   if (err == ESP_OK) {
     jsDebug(DBG_INFO, "Already resolved\n");
-    dnsFoundCallback(hostname, &ipAddr, NULL);
+    wifi_dns_result_to_js(&ipAddr); // already on the interpreter task, no need to queue
   } else if (err == ERR_INPROGRESS) {
     jsDebug(DBG_INFO,"DNS query in progress (ERR_INPROGRESS)\n");
   } else {
