@@ -80,6 +80,7 @@ void jspbfFontFree(PbfFontLoaderInfo *info) {
 
 // Find the font glyph, fill PbfFontLoaderGlyph with info. Iterator is left pointing to glyph
 bool jspbfFontFindGlyph(PbfFontLoaderInfo *info, int codepoint, PbfFontLoaderGlyph *result) {
+  if (info->hashTableSize == 0) return false; // corrupt file?
   int hash = codepoint % info->hashTableSize;
   /*
   HashTable

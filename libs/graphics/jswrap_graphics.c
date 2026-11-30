@@ -228,7 +228,7 @@ bool _jswrap_graphics_parseImage(JsGraphics *gfx, JsVar *image, size_t imageOffs
         char *dataPtr = jsvGetDataPointer(info->buffer, &dataLen);
         if (info->bpp<=8 && dataPtr && imgStart<dataLen) {
           info->paletteMask = (uint32_t)(paletteEntries-1);
-          info->palettePtr = (uint16_t*)&dataPtr[info->bitmapOffset+info->headerLength];
+          info->palettePtr = (uint16_t*)&dataPtr[info->bitmapOffset];
         }
       }
       // could allocate a flat string and copy data in here
@@ -3650,8 +3650,10 @@ JsVar *jswrap_graphics_imageMetrics(JsVar *parent, JsVar *var) {
     jsvObjectSetIntChild(o, "height", img.height);
     jsvObjectSetIntChild(o, "bpp", img.bpp);
     jsvObjectSetBoolChild(o, "transparent", img.isTransparent);
-    int frames = bufferLen / img.bitmapLength;
-    if (frames>1) jsvObjectSetIntChild(o, "frames", frames);
+    if (img.bitmapLength) {
+      int frames = bufferLen / img.bitmapLength;
+      if (frames>1) jsvObjectSetIntChild(o, "frames", frames);
+    }
   }
   return o;
 }
