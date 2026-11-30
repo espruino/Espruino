@@ -1170,6 +1170,82 @@ NO_INLINE JsVar *jspeConstruct(JsVar *func, JsVar *funcName, bool hasArgs) {
   return thisObj;
 }
 
+#ifndef ESPR_NO_CLASSES
+/** Handle `super` in jspeFactorFunctionCall, including any member accesses
+ * after it. This is a separate function so jspeFactorFunctionCall's stack
+ * frame (used for every function call) is smaller. */
+static NO_INLINE JsVar *jspeFactorSuper(JsVar **parentResult, bool *hasSetCurrentClassConstructor) {
+  JsVar *a = 0;
+  JSP_ASSERT_MATCH(LEX_R_SUPER);
+  /* We would normally handle this in jspeFactor, but we're doing it here
+   as we have access to parent, which we need to be able to set because
+   super() is a bit like calling 'this.super()'. We also need to do some
+   hacky stuff to ensure
+
+   This is kind of nasty, since super appears to do
+   three different things depending on what 'this' is.
+
+    * In the constructor it references the extended class's constructor
+    * in a method it references the constructor's prototype.
+    * in a static method it references the extended class's constructor (but this is different)
+   */
+  if (jsvIsObject(execInfo.thisVar)) {
+    // 'this' is an object - must be calling a normal method
+    JsVar *proto1;
+    if (execInfo.currentClassConstructor && lex->tk=='(') {
+      // If we're doing super() we want the constructor. We have to be careful
+      // we don't keep asking for the same one so don't get it from 'this' which has to be the
+      // same each time https://github.com/espruino/Espruino/issues/1529
+      proto1 = jsvObjectGetChildIfExists(execInfo.currentClassConstructor, JSPARSE_PROTOTYPE_VAR);
+    } else {
+      proto1 = jsvObjectGetChildIfExists(execInfo.thisVar, JSPARSE_INHERITS_VAR); // if we're in a method, get __proto__ first
+
+    }
+    JsVar *proto2 = jsvIsObject(proto1) ? jsvObjectGetChildIfExists(proto1, JSPARSE_INHERITS_VAR) : 0; // still in method, get __proto__.__proto__
+    jsvUnLock(proto1);
+    if (!proto2) {
+      jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
+      return 0;
+    }
+    // If we're doing super() we want the constructor
+    if (lex->tk=='(') {
+      JsVar *constr = jsvObjectGetChildIfExists(proto2, JSPARSE_CONSTRUCTOR_VAR);
+      jsvUnLock(proto2);
+      execInfo.currentClassConstructor = constr;
+      *hasSetCurrentClassConstructor = true;
+      a = constr;
+    } else {
+      // But if we're doing something else - eg 'super.' or 'super[' then it needs to reference the prototype
+      a = proto2;
+    }
+  } else if (jsvIsFunction(execInfo.thisVar)) {
+    // 'this' is a function - must be calling a static method
+    JsVar *proto1 = jsvObjectGetChildIfExists(execInfo.thisVar, JSPARSE_PROTOTYPE_VAR);
+    JsVar *proto2 = jsvIsObject(proto1) ? jsvObjectGetChildIfExists(proto1, JSPARSE_INHERITS_VAR) : 0;
+    jsvUnLock(proto1);
+    if (!proto2) {
+      jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
+      return 0;
+    }
+    JsVar *constr = jsvObjectGetChildIfExists(proto2, JSPARSE_CONSTRUCTOR_VAR);
+    jsvUnLock(proto2);
+    a = constr;
+  } else {
+    jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
+    return 0;
+  }
+  // search for member accesses eg 'super.xyz'...
+  JsVar *superVar = a;
+  a = jspeFactorMember(a, parentResult);
+  // Set the parent to 'this' if it was undefined or equal to the 'super' var
+  if (!*parentResult || *parentResult==superVar) {
+    jsvUnLock(*parentResult);
+    *parentResult = jsvLockAgain(execInfo.thisVar);
+  }
+  return a;
+}
+#endif
+
 NO_INLINE JsVar *jspeFactorFunctionCall() {
   /* The parent if we're executing a method call */
   bool isConstructor = false;
@@ -1190,72 +1266,7 @@ NO_INLINE JsVar *jspeFactorFunctionCall() {
 #ifndef ESPR_NO_CLASSES
   bool hasSetCurrentClassConstructor = false;
   if (lex->tk==LEX_R_SUPER) {
-    JSP_ASSERT_MATCH(LEX_R_SUPER);
-    /* We would normally handle this in jspeFactor, but we're doing it here
-     as we have access to parent, which we need to be able to set because
-     super() is a bit like calling 'this.super()'. We also need to do some
-     hacky stuff to ensure
-
-     This is kind of nasty, since super appears to do
-     three different things depending on what 'this' is.
-
-      * In the constructor it references the extended class's constructor
-      * in a method it references the constructor's prototype.
-      * in a static method it references the extended class's constructor (but this is different)
-     */
-    if (jsvIsObject(execInfo.thisVar)) {
-      // 'this' is an object - must be calling a normal method
-      JsVar *proto1;
-      if (execInfo.currentClassConstructor && lex->tk=='(') {
-        // If we're doing super() we want the constructor. We have to be careful
-        // we don't keep asking for the same one so don't get it from 'this' which has to be the
-        // same each time https://github.com/espruino/Espruino/issues/1529
-        proto1 = jsvObjectGetChildIfExists(execInfo.currentClassConstructor, JSPARSE_PROTOTYPE_VAR);
-      } else {
-        proto1 = jsvObjectGetChildIfExists(execInfo.thisVar, JSPARSE_INHERITS_VAR); // if we're in a method, get __proto__ first
-
-      }
-      JsVar *proto2 = jsvIsObject(proto1) ? jsvObjectGetChildIfExists(proto1, JSPARSE_INHERITS_VAR) : 0; // still in method, get __proto__.__proto__
-      jsvUnLock(proto1);
-      if (!proto2) {
-        jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
-        return 0;
-      }
-      // If we're doing super() we want the constructor
-      if (lex->tk=='(') {
-        JsVar *constr = jsvObjectGetChildIfExists(proto2, JSPARSE_CONSTRUCTOR_VAR);
-        jsvUnLock(proto2);
-        execInfo.currentClassConstructor = constr;
-        hasSetCurrentClassConstructor = true;
-        a = constr;
-      } else {
-        // But if we're doing something else - eg 'super.' or 'super[' then it needs to reference the prototype
-        a = proto2;
-      }
-    } else if (jsvIsFunction(execInfo.thisVar)) {
-      // 'this' is a function - must be calling a static method
-      JsVar *proto1 = jsvObjectGetChildIfExists(execInfo.thisVar, JSPARSE_PROTOTYPE_VAR);
-      JsVar *proto2 = jsvIsObject(proto1) ? jsvObjectGetChildIfExists(proto1, JSPARSE_INHERITS_VAR) : 0;
-      jsvUnLock(proto1);
-      if (!proto2) {
-        jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
-        return 0;
-      }
-      JsVar *constr = jsvObjectGetChildIfExists(proto2, JSPARSE_CONSTRUCTOR_VAR);
-      jsvUnLock(proto2);
-      a = constr;
-    } else {
-      jsExceptionHere(JSET_SYNTAXERROR, "Calling 'super' outside of class");
-      return 0;
-    }
-    // search for member accesses eg 'super.xyz'...
-    JsVar *superVar = a;
-    a = jspeFactorMember(a, &parent);
-    // Set the parent to 'this' if it was undefined or equal to the 'super' var
-    if (!parent || parent==superVar) {
-      jsvUnLock(parent);
-      parent = jsvLockAgain(execInfo.thisVar);
-    }
+    a = jspeFactorSuper(&parent, &hasSetCurrentClassConstructor);
   } else
 #endif
   a = jspeFactorMember(jspeFactor(), &parent);
@@ -1323,6 +1334,24 @@ NO_INLINE JsVar *jspeFactorFunctionCall() {
 }
 
 
+#ifndef ESPR_NO_PROPERTY_SHORTHAND
+/** Handle `{a}` shorthand for `{a:a}` - varName is the name. Returns
+ * varName (or what it was converted to) which must be unlocked. This is
+ * separate from jspeFactorObject so that function doesn't need
+ * the stack for 'buf' when we recurse */
+static NO_INLINE JsVar *jspeFactorObjectShorthand(JsVar *contents, JsVar *varName) {
+  varName = jsvAsArrayIndexAndUnLock(varName);
+  JsVar *contentsName = jsvFindChildFromVar(contents, varName, true);
+  if (contentsName) {
+    char buf[JSLEX_MAX_TOKEN_LENGTH];
+    jsvGetString(varName, buf, JSLEX_MAX_TOKEN_LENGTH);
+    JsVar *value = jsvSkipNameAndUnLock(jspGetNamedVariable(buf)); // value can be 0 (could be undefined!)
+    jsvUnLock2(jsvSetValueOfName(contentsName, value), value);
+  }
+  return varName;
+}
+#endif
+
 NO_INLINE JsVar *jspeFactorObject() {
   if (JSP_SHOULD_EXECUTE) {
     JsVar *contents = jsvNewObject();
@@ -1378,16 +1407,8 @@ NO_INLINE JsVar *jspeFactorObject() {
 #endif
 #ifndef ESPR_NO_PROPERTY_SHORTHAND
       if (isIdentifier && (lex->tk == ',' || lex->tk == '}') && jsvIsString(varName)) {
-        if (JSP_SHOULD_EXECUTE) {
-          varName = jsvAsArrayIndexAndUnLock(varName);
-          JsVar *contentsName = jsvFindChildFromVar(contents, varName, true);
-          if (contentsName) {
-            char buf[JSLEX_MAX_TOKEN_LENGTH];
-            jsvGetString(varName, buf, JSLEX_MAX_TOKEN_LENGTH);
-            JsVar *value = jsvSkipNameAndUnLock(jspGetNamedVariable(buf)); // value can be 0 (could be undefined!)
-            jsvUnLock2(jsvSetValueOfName(contentsName, value), value);
-          }
-        }
+        if (JSP_SHOULD_EXECUTE)
+          varName = jspeFactorObjectShorthand(contents, varName);
       } else
 #endif
       {
@@ -1752,6 +1773,35 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
 
 #endif
 
+/// Parse a RegEx literal. This is separate from jspeFactor to keep its stack frame small
+static NO_INLINE JsVar *jspeFactorRegex() {
+  JsVar *a = 0;
+#ifdef ESPR_NO_REGEX
+  jsExceptionHere(JSET_SYNTAXERROR, "RegEx not supported in this build");
+#else
+  if (JSP_SHOULD_EXECUTE) {
+    JsVar *regex = jslGetTokenValueAsVar();
+    size_t regexEnd = 0, regexLen = 0;
+    JsvStringIterator it;
+    jsvStringIteratorNew(&it, regex, 0);
+    while (jsvStringIteratorHasChar(&it)) {
+      regexLen++;
+      if (jsvStringIteratorGetCharAndNext(&it)=='/')
+        regexEnd = regexLen;
+    }
+    jsvStringIteratorFree(&it);
+    JsVar *flags = 0;
+    if (regexEnd < regexLen)
+      flags = jsvNewFromStringVar(regex, regexEnd, JSVAPPENDSTRINGVAR_MAXLENGTH);
+    JsVar *regexSource = jsvNewFromStringVar(regex, 1, regexEnd-2);
+    a = jswrap_regexp_constructor(regexSource, flags);
+    jsvUnLock3(regex, flags, regexSource);
+  }
+#endif
+  JSP_ASSERT_MATCH(LEX_REGEX);
+  return a;
+}
+
 NO_INLINE JsVar *jspeFactor() {
   if (lex->tk==LEX_ID) {
     JsVar *a = jspGetNamedVariable(jslGetTokenValueAsString());
@@ -1822,31 +1872,7 @@ NO_INLINE JsVar *jspeFactor() {
     return jspeTemplateLiteral();
 #endif
   } else if (lex->tk==LEX_REGEX) {
-    JsVar *a = 0;
-#ifdef ESPR_NO_REGEX
-    jsExceptionHere(JSET_SYNTAXERROR, "RegEx not supported in this build");
-#else
-    if (JSP_SHOULD_EXECUTE) {
-      JsVar *regex = jslGetTokenValueAsVar();
-      size_t regexEnd = 0, regexLen = 0;
-      JsvStringIterator it;
-      jsvStringIteratorNew(&it, regex, 0);
-      while (jsvStringIteratorHasChar(&it)) {
-        regexLen++;
-        if (jsvStringIteratorGetCharAndNext(&it)=='/')
-          regexEnd = regexLen;
-      }
-      jsvStringIteratorFree(&it);
-      JsVar *flags = 0;
-      if (regexEnd < regexLen)
-        flags = jsvNewFromStringVar(regex, regexEnd, JSVAPPENDSTRINGVAR_MAXLENGTH);
-      JsVar *regexSource = jsvNewFromStringVar(regex, 1, regexEnd-2);
-      a = jswrap_regexp_constructor(regexSource, flags);
-      jsvUnLock3(regex, flags, regexSource);
-    }
-#endif
-    JSP_ASSERT_MATCH(LEX_REGEX);
-    return a;
+    return jspeFactorRegex();
   } else if (lex->tk=='{') {
     if (!jspCheckStackPosition()) return 0;
     return jspeFactorObject();
@@ -1884,15 +1910,74 @@ NO_INLINE JsVar *jspeFactor() {
   return 0;
 }
 
-NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
+/* Prefix unary operators. jspeUnaryExpression stores up to JSPU_MAX_OPS
+ * of these (JSPU_BITS bits each) in an integer rather than recursing for
+ * each one. 0 means 'not a prefix operator'. */
+typedef enum {
+  JSPU_NONE,
+  JSPU_NOT,    // !
+  JSPU_BITNOT, // ~
+  JSPU_NEGATE, // -
+  JSPU_PLUS,   // +
+  JSPU_INC,    // ++
+  JSPU_DEC,    // --
+} PACKED_FLAGS JspUnaryOp;
+#define JSPU_BITS 3
+#define JSPU_MASK ((1<<JSPU_BITS)-1)
+#define JSPU_MAX_OPS ((unsigned int)(sizeof(uint32_t)*8/JSPU_BITS))
+
+static JspUnaryOp jspeGetUnaryOp(int tk) {
+  switch (tk) {
+    case '!': return JSPU_NOT;
+    case '~': return JSPU_BITNOT;
+    case '-': return JSPU_NEGATE;
+    case '+': return JSPU_PLUS;
+    case LEX_PLUSPLUS: return JSPU_INC;
+    case LEX_MINUSMINUS: return JSPU_DEC;
+    default: return JSPU_NONE;
+  }
+}
+
+/// Return v+1 (or v-1 if !inc), where v may be a name. Fast path for integers.
+static NO_INLINE JsVar *jspeIncDec(JsVar *v, bool inc) {
+  JsVar *val = jsvSkipName(v);
+  JsVar *res;
+  if (jsvIsInt(val)) { // same result as jsvMathsOp, but without allocating '1'
+    res = jsvNewFromLongInteger((long long)jsvGetInteger(val) + (inc ? 1 : -1));
+  } else {
+    JsVar *one = jsvNewFromInteger(1);
+    res = jsvMathsOpSkipNames(val, one, inc ? '+' : '-');
+    jsvUnLock(one);
+  }
+  jsvUnLock(val);
+  return res;
+}
+
+/// Apply a prefix operator to 'a' (which is unlocked), returning the result
+static NO_INLINE JsVar *jspeApplyUnaryOp(JsVar *a, JspUnaryOp op) {
+  if (op>=JSPU_INC) { // ++a/--a : modify in place and return the name
+    JsVar *res = jspeIncDec(a, op==JSPU_INC);
+    jsvReplaceWith(a, res);
+    jsvUnLock(res);
+    return a;
+  }
+  JsVar *v = jsvSkipNameAndUnLock(a);
+  if (op==JSPU_NOT) // logical not (for some reason JS doesn't use valueOf here)
+    return jsvNewFromBool(!jsvGetBoolAndUnLock(v));
+  // all of these will call `.valueOf` if it exists
+  v = jsvGetValueOfAndUnLock(v);
+  if (op==JSPU_BITNOT) return jsvNewFromInteger(~jsvGetIntegerAndUnLock(v));
+  if (op==JSPU_NEGATE) return jsvNegateAndUnLock(v);
+  return jsvAsNumberAndUnLock(v); // unary plus (convert to number)
+}
+
+static NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
   while (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
     int op = lex->tk;
     JSP_ASSERT_MATCH(op);
     if (JSP_SHOULD_EXECUTE) {
-      JsVar *one = jsvNewFromInteger(1);
       JsVar *oldValue = jsvAsNumberAndUnLock(jsvSkipName(a)); // keep the old value (but convert to number)
-      JsVar *res = jsvMathsOpSkipNames(oldValue, one, op==LEX_PLUSPLUS ? '+' : '-');
-      jsvUnLock(one);
+      JsVar *res = jspeIncDec(oldValue, op==LEX_PLUSPLUS);
       // in-place add/subtract
       jsvReplaceWith(a, res);
       jsvUnLock(res);
@@ -1904,93 +1989,160 @@ NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
   return a;
 }
 
-NO_INLINE JsVar *jspePostfixExpression() {
-  JsVar *a;
-  // TODO: should be in jspeUnaryExpression
-  if (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
-    // PREFIX expression
-    int op = lex->tk;
-    JSP_ASSERT_MATCH(op);
-    a = jspePostfixExpression();
-    if (JSP_SHOULD_EXECUTE) {
-      JsVar *one = jsvNewFromInteger(1);
-      JsVar *res = jsvMathsOpSkipNames(a, one, op==LEX_PLUSPLUS ? '+' : '-');
-      jsvUnLock(one);
-      // in-place add/subtract
-      jsvReplaceWith(a, res);
-      jsvUnLock(res);
-    }
-  } else
-    a = jspeFactorFunctionCall();
-  return __jspePostfixExpression(a);
-}
-
+/** Parse a unary expression: prefix operators, then a factor (with member
+ * access/calls), then postfix operators. Prefix operators are collected
+ * first and applied afterwards (innermost first) so we don't have to recurse
+ * for each one. */
 NO_INLINE JsVar *jspeUnaryExpression() {
-  if (lex->tk=='!' || lex->tk=='~' || lex->tk=='-' || lex->tk=='+') {
-    short tk = lex->tk;
-    JSP_ASSERT_MATCH(tk);
-    if (!JSP_SHOULD_EXECUTE) {
-      return jspeUnaryExpression();
-    }
-    JsVar *v = jsvSkipNameAndUnLock(jspeUnaryExpression());
-    if (tk=='!') { // logical not (for some reason JS doesn't use valueOf here)
-      return jsvNewFromBool(!jsvGetBoolAndUnLock(v));
-    } else { // all of these will call `.valueOf` if it exists
-      v = jsvGetValueOfAndUnLock(v);
-      if (tk=='~') { // bitwise not
-        return jsvNewFromInteger(~jsvGetIntegerAndUnLock(v));
-      } else if (tk=='-') { // unary minus
-        return jsvNegateAndUnLock(v);
-      }  else if (tk=='+') { // unary plus (convert to number)
-        return jsvAsNumberAndUnLock(v);
-      }
-    }
-    assert(0);
-    return 0;
-  } else
-    return jspePostfixExpression();
+  uint32_t ops = 0; // prefix operators, most recently parsed in the lowest bits
+  unsigned int opCount = 0;
+  JspUnaryOp op;
+  JsVar *a;
+  while ((op = jspeGetUnaryOp(lex->tk))) {
+    if (opCount == JSPU_MAX_OPS) break; // no more space - recurse below
+    JSP_ASSERT_MATCH(lex->tk);
+    ops = (ops<<JSPU_BITS) | op;
+    opCount++;
+  }
+  if (op) { // there were more prefix operators than we could store
+    if (!jspCheckStackPosition()) return 0;
+    a = jspeUnaryExpression();
+  } else {
+    a = jspeFactorFunctionCall();
+    if (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS)
+      a = __jspePostfixExpression(a);
+  }
+  while (ops && JSP_SHOULD_EXECUTE) {
+    a = jspeApplyUnaryOp(a, (JspUnaryOp)(ops & JSPU_MASK));
+    ops >>= JSPU_BITS;
+  }
+  return a;
 }
 
+/* Binary operator precedence lookup tables (0 = not a binary operator).
+ * Tokens are fixed in value (see jslex.h) because code can be pretokenised */
+static const uint8_t jspeBinaryPrecedenceChars['>'-'%'+1] = {
+  ['%'-'%'] = 10, ['*'-'%'] = 10, ['/'-'%'] = 10,
+  ['+'-'%'] = 9,  ['-'-'%'] = 9,
+  ['<'-'%'] = 7,  ['>'-'%'] = 7,
+  ['&'-'%'] = 5,
+};
+static const uint8_t jspeBinaryPrecedenceTokens[LEX_R_INSTANCEOF-LEX_EQUAL+1] = {
+  [LEX_MINUSMINUS-LEX_EQUAL] = 0, // just so the table is easy to check
+  [LEX_LSHIFT-LEX_EQUAL] = 8, [LEX_RSHIFT-LEX_EQUAL] = 8, [LEX_RSHIFTUNSIGNED-LEX_EQUAL] = 8,
+  [LEX_LEQUAL-LEX_EQUAL] = 7, [LEX_GEQUAL-LEX_EQUAL] = 7, [LEX_R_INSTANCEOF-LEX_EQUAL] = 7, [LEX_R_IN-LEX_EQUAL] = 7,
+  [LEX_EQUAL-LEX_EQUAL] = 6, [LEX_NEQUAL-LEX_EQUAL] = 6, [LEX_TYPEEQUAL-LEX_EQUAL] = 6, [LEX_NTYPEEQUAL-LEX_EQUAL] = 6,
+  [LEX_ANDAND-LEX_EQUAL] = 2,
+  [LEX_OROR-LEX_EQUAL] = 1,
+};
 
 // Get the precedence of a BinaryExpression - or return 0 if not one
-unsigned int jspeGetBinaryExpressionPrecedence(int op) {
-  // OPT: 184 bytes for this - ordering doesn't help. 2x 4 bit tables for chars and tokens should be faster and smaller
-  switch (op) {
-  case LEX_NULLISH:
-  case LEX_OROR: return 1; break;
-  case LEX_ANDAND: return 2; break;
-  case '|' : return 3; break;
-  case '^' : return 4; break;
-  case '&' : return 5; break;
-  case LEX_EQUAL:
-  case LEX_NEQUAL:
-  case LEX_TYPEEQUAL:
-  case LEX_NTYPEEQUAL: return 6;
-  case LEX_LEQUAL:
-  case LEX_GEQUAL:
-  case '<':
-  case '>':
-  case LEX_R_INSTANCEOF: return 7;
-  case LEX_R_IN: return (execInfo.execute&EXEC_FOR_INIT)?0:7;
-  case LEX_LSHIFT:
-  case LEX_RSHIFT:
-  case LEX_RSHIFTUNSIGNED: return 8;
-  case '+':
-  case '-': return 9;
-  case '*':
-  case '/':
-  case '%': return 10;
-  default: return 0;
+static unsigned int jspeGetBinaryExpressionPrecedence(int op) {
+  if (op >= LEX_EQUAL) {
+    if (op <= LEX_R_INSTANCEOF) {
+      if (op==LEX_R_IN && (execInfo.execute&EXEC_FOR_INIT)) return 0;
+      return jspeBinaryPrecedenceTokens[op-LEX_EQUAL];
+    }
+    return (op==LEX_NULLISH) ? 1 : 0;
   }
+  if (op >= '%' && op <= '>') return jspeBinaryPrecedenceChars[op-'%'];
+  if (op == '^') return 4;
+  if (op == '|') return 3;
+  return 0;
 }
 
-NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
+/// Handle `a in b` (when executing). a and b are unlocked
+static NO_INLINE JsVar *jspeBinaryIn(JsVar *a, JsVar *b) {
+  // a = needle
+  JsVar *bv = jsvSkipName(b); // haystack
+  if (jsvHasChildren(bv)) { // search keys, NOT values
+    JsVar *ai = jsvAsArrayIndexAndUnLock(a);
+    JsVar *varFound = jspGetVarNamedField( bv, ai, true);
+    a = jsvNewFromBool(varFound!=0);
+    jsvUnLock2(ai, varFound);
+  } else { // else maybe it's a fake object...
+    const JswSymList *syms = jswGetSymbolListForObjectProto(bv);
+    if (syms) {
+      JsVar *varFound = 0;
+      char nameBuf[JSLEX_MAX_TOKEN_LENGTH];
+      if (jsvGetString(a, nameBuf, sizeof(nameBuf)) < sizeof(nameBuf))
+        varFound = jswBinarySearch(syms, bv, nameBuf);
+      bool found = varFound!=0;
+      jsvUnLock(varFound);
+      if (!found && jsvIsArrayBuffer(bv)) {
+        JsVarFloat f = jsvGetFloat(a); // if not a number this will be NaN, f==floor(f) fails
+        if (f==floor(f) && f>=0 && f<jsvGetArrayBufferLength(bv))
+          found = true;
+      }
+      jsvUnLock(a);
+      a = jsvNewFromBool(found);
+    } else { // not built-in, just assume we can't do it
+      jsExceptionHere(JSET_ERROR, "Can't use 'in' operator to search a %t", bv);
+      jsvUnLock(a);
+      a = 0;
+    }
+  }
+  jsvUnLock2(bv, b);
+  return a;
+}
+
+/// Handle `a instanceof b` (when executing). a and b are unlocked
+static NO_INLINE JsVar *jspeBinaryInstanceOf(JsVar *a, JsVar *b) {
+  bool inst = false;
+  JsVar *bv = jsvSkipName(b);
+  if (!jsvIsFunction(bv)) {
+    jsExceptionExpecting(JSET_ERROR, "function on RHS", bv);
+  } else {
+    if (jsvIsObject(a) || jsvIsFunction(a)) {
+      JsVar *bproto = jspGetNamedField(bv, JSPARSE_PROTOTYPE_VAR, false);
+      JsVar *proto = jsvObjectGetChildIfExists(a, JSPARSE_INHERITS_VAR);
+      while (jsvHasChildren(proto)) { // proto could have been set to anything (null/number/etc) #2363
+        if (proto == bproto) inst=true;
+        // search prototype chain
+        JsVar *childProto = jsvObjectGetChildIfExists(proto, JSPARSE_INHERITS_VAR);
+        jsvUnLock(proto);
+        proto = childProto;
+      }
+      if (jspIsConstructor(bv, "Object")) inst = true;
+      jsvUnLock2(bproto, proto);
+    }
+    if (!inst) {
+      const char *name = jswGetBasicObjectName(a);
+      if (name) {
+        inst = jspIsConstructor(bv, name);
+      }
+      // Hack for built-ins that should also be instances of Object
+      if (!inst && (jsvIsArray(a) || jsvIsArrayBuffer(a)) &&
+          jspIsConstructor(bv, "Object"))
+        inst = true;
+    }
+  }
+  jsvUnLock3(a, bv, b);
+  return jsvNewFromBool(inst);
+}
+
+static NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence);
+
+/// Parse the right-hand side of a binary operator with the given precedence
+static ALWAYS_INLINE JsVar *jspeBinaryExpressionRHS(unsigned int precedence) {
+  JsVar *b = jspeUnaryExpression();
+  // only recurse if the next operator binds more tightly
+  if (jspeGetBinaryExpressionPrecedence(lex->tk) > precedence)
+    b = __jspeBinaryExpression(b, precedence);
+  return b;
+}
+
+static NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
   /* This one's a bit strange. Basically all the ops have their own precedence, it's not
    * like & and | share the same precedence. We don't want to recurse for each one,
    * so instead we do this.
    *
    * We deal with an expression in recursion ONLY if it's of higher precedence
    * than the current one, otherwise we stick in the while loop.
+   *
+   * Rarely used operators (in/instanceof) are handled in separate functions
+   * to keep the size of this function's stack frame (which is used each
+   * time we recurse) as small as possible.
    */
   unsigned int precedence = jspeGetBinaryExpressionPrecedence(lex->tk);
   while (precedence && precedence>lastPrecedence) {
@@ -2003,217 +2155,157 @@ NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
     // if we have short-circuit ops, then if we know the outcome
     // we don't bother to execute the other op. Even if not
     // we need to tell mathsOp it's an & or |
-    if (op==LEX_ANDAND || op==LEX_OROR) {
-      bool aValue = jsvGetBool(a);
-      if ((!aValue && op==LEX_ANDAND) ||
-          (aValue && op==LEX_OROR)) {
-        // use first argument (A)
-        JSP_SAVE_EXECUTE();
-        jspSetNoExecute();
-        jsvUnLock(__jspeBinaryExpression(jspeUnaryExpression(),precedence));
-        JSP_RESTORE_EXECUTE();
-      } else {
-        // use second argument (B)
+    if (op==LEX_ANDAND || op==LEX_OROR || op==LEX_NULLISH) {
+      bool useB; // do we use the second argument (B)?
+      if (op==LEX_NULLISH) useB = jsvIsNullish(a);
+      else useB = jsvGetBool(a) == (op==LEX_ANDAND);
+      JSP_SAVE_EXECUTE();
+      if (useB) {
         jsvUnLock(a);
-        a = __jspeBinaryExpression(jspeUnaryExpression(),precedence);
+      } else { // use first argument (A) - don't execute B
+        jspSetNoExecute();
       }
-    } else if (op==LEX_NULLISH){
-      if (jsvIsNullish(a)) {
-        // use second argument (B)
-        jsvUnLock(a);
-        a = __jspeBinaryExpression(jspeUnaryExpression(),precedence);
+      JsVar *b = jspeBinaryExpressionRHS(precedence);
+      if (useB) {
+        a = b;
       } else {
-        // use first argument (A)
-        JSP_SAVE_EXECUTE();
-        jspSetNoExecute();
-        jsvUnLock(__jspeBinaryExpression(jspeUnaryExpression(),precedence));
-        JSP_RESTORE_EXECUTE();}
+        jsvUnLock(b);
+        JSP_RESTORE_EXECUTE();
+      }
     } else { // else it's a more 'normal' logical expression - just use Maths
-      JsVar *b = __jspeBinaryExpression(jspeUnaryExpression(),precedence);
+      JsVar *b = jspeBinaryExpressionRHS(precedence);
       if (JSP_SHOULD_EXECUTE) {
         if (op==LEX_R_IN) {
-          // av = needle
-          JsVar *bv = jsvSkipName(b); // haystack
-          if (jsvHasChildren(bv)) { // search keys, NOT values
-            JsVar *ai = jsvAsArrayIndexAndUnLock(a);
-            JsVar *varFound = jspGetVarNamedField( bv, ai, true);
-            a = jsvNewFromBool(varFound!=0);
-            jsvUnLock2(ai, varFound);
-          } else { // else maybe it's a fake object...
-            const JswSymList *syms = jswGetSymbolListForObjectProto(bv);
-            if (syms) {
-              JsVar *varFound = 0;
-              char nameBuf[JSLEX_MAX_TOKEN_LENGTH];
-              if (jsvGetString(a, nameBuf, sizeof(nameBuf)) < sizeof(nameBuf))
-                varFound = jswBinarySearch(syms, bv, nameBuf);
-              bool found = varFound!=0;
-              jsvUnLock(varFound);
-              if (!found && jsvIsArrayBuffer(bv)) {
-                JsVarFloat f = jsvGetFloat(a); // if not a number this will be NaN, f==floor(f) fails
-                if (f==floor(f) && f>=0 && f<jsvGetArrayBufferLength(bv))
-                  found = true;
-              }
-              jsvUnLock(a);
-              a = jsvNewFromBool(found);
-            } else { // not built-in, just assume we can't do it
-              jsExceptionHere(JSET_ERROR, "Can't use 'in' operator to search a %t", bv);
-              jsvUnLock(a);
-              a = 0;
-            }
-          }
-          jsvUnLock(bv);
+          a = jspeBinaryIn(a, b);
         } else if (op==LEX_R_INSTANCEOF) {
-          bool inst = false;
-          JsVar *bv = jsvSkipName(b);
-          if (!jsvIsFunction(bv)) {
-            jsExceptionExpecting(JSET_ERROR, "function on RHS", bv);
-          } else {
-            if (jsvIsObject(a) || jsvIsFunction(a)) {
-              JsVar *bproto = jspGetNamedField(bv, JSPARSE_PROTOTYPE_VAR, false);
-              JsVar *proto = jsvObjectGetChildIfExists(a, JSPARSE_INHERITS_VAR);
-              while (jsvHasChildren(proto)) { // proto could have been set to anything (null/number/etc) #2363
-                if (proto == bproto) inst=true;
-                // search prototype chain
-                JsVar *childProto = jsvObjectGetChildIfExists(proto, JSPARSE_INHERITS_VAR);
-                jsvUnLock(proto);
-                proto = childProto;
-              }
-              if (jspIsConstructor(bv, "Object")) inst = true;
-              jsvUnLock2(bproto, proto);
-            }
-            if (!inst) {
-              const char *name = jswGetBasicObjectName(a);
-              if (name) {
-                inst = jspIsConstructor(bv, name);
-              }
-              // Hack for built-ins that should also be instances of Object
-              if (!inst && (jsvIsArray(a) || jsvIsArrayBuffer(a)) &&
-                  jspIsConstructor(bv, "Object"))
-                inst = true;
-            }
-          }
-          jsvUnLock2(a, bv);
-          a = jsvNewFromBool(inst);
+          a = jspeBinaryInstanceOf(a, b);
         } else {  // --------------------------------------------- NORMAL
-          JsVar *pb = jsvSkipName(b);
+          JsVar *pb = jsvSkipNameAndUnLock(b); // get B's value *before* calling A's valueOf
           JsVar *av = jsvGetValueOfAndUnLock(a);
           JsVar *bv = jsvGetValueOfAndUnLock(pb);
-          JsVar *res = jsvMathsOp(av,bv,op);
+          a = jsvMathsOp(av,bv,op);
           jsvUnLock2(av,bv);
-          a = res;
         }
-      } // else not executing, just leave 'a' alone
-      jsvUnLock(b);
+      } else // not executing, just leave 'a' alone
+        jsvUnLock(b);
     }
     precedence = jspeGetBinaryExpressionPrecedence(lex->tk);
   }
   return a;
 }
 
-JsVar *jspeBinaryExpression() {
-  return __jspeBinaryExpression(jspeUnaryExpression(),0);
-}
-
-NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
-  if (lex->tk=='?') {
-    JSP_ASSERT_MATCH('?');
-    if (!JSP_SHOULD_EXECUTE) {
-      // just let lhs pass through
-      jsvUnLock(jspeAssignmentExpression());
+static NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
+  JSP_ASSERT_MATCH('?');
+  if (!JSP_SHOULD_EXECUTE) {
+    // just let lhs pass through
+    jsvUnLock(jspeAssignmentExpression());
+    JSP_MATCH(':');
+    jsvUnLock(jspeAssignmentExpression());
+  } else {
+    bool first = jsvGetBoolAndUnLock(jsvGetValueOfAndUnLock(jsvSkipNameAndUnLock(lhs)));
+    if (first) {
+      lhs = jsvSkipNameAndUnLock(jspeAssignmentExpression());
       JSP_MATCH(':');
+      JSP_SAVE_EXECUTE();
+      jspSetNoExecute();
       jsvUnLock(jspeAssignmentExpression());
+      JSP_RESTORE_EXECUTE();
     } else {
-      bool first = jsvGetBoolAndUnLock(jsvGetValueOfAndUnLock(jsvSkipNameAndUnLock(lhs)));
-      if (first) {
-        lhs = jsvSkipNameAndUnLock(jspeAssignmentExpression());
-        JSP_MATCH(':');
-        JSP_SAVE_EXECUTE();
-        jspSetNoExecute();
-        jsvUnLock(jspeAssignmentExpression());
-        JSP_RESTORE_EXECUTE();
-      } else {
-        JSP_SAVE_EXECUTE();
-        jspSetNoExecute();
-        jsvUnLock(jspeAssignmentExpression());
-        JSP_RESTORE_EXECUTE();
-        JSP_MATCH(':');
-        lhs = jsvSkipNameAndUnLock(jspeAssignmentExpression());
-      }
+      JSP_SAVE_EXECUTE();
+      jspSetNoExecute();
+      jsvUnLock(jspeAssignmentExpression());
+      JSP_RESTORE_EXECUTE();
+      JSP_MATCH(':');
+      lhs = jsvSkipNameAndUnLock(jspeAssignmentExpression());
     }
-  }
-
-  return lhs;
-}
-
-JsVar *jspeConditionalExpression() {
-  return __jspeConditionalExpression(jspeBinaryExpression());
-}
-
-NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
-  if (lex->tk=='=' || lex->tk==LEX_PLUSEQUAL || lex->tk==LEX_MINUSEQUAL ||
-      lex->tk==LEX_MULEQUAL || lex->tk==LEX_DIVEQUAL || lex->tk==LEX_MODEQUAL ||
-      lex->tk==LEX_ANDEQUAL || lex->tk==LEX_OREQUAL ||
-      lex->tk==LEX_XOREQUAL || lex->tk==LEX_RSHIFTEQUAL ||
-      lex->tk==LEX_LSHIFTEQUAL || lex->tk==LEX_RSHIFTUNSIGNEDEQUAL) {
-    JsVar *rhs;
-
-    int op = lex->tk;
-    JSP_ASSERT_MATCH(op);
-    rhs = jspeAssignmentExpression();
-    rhs = jsvSkipNameAndUnLock(rhs); // ensure we get rid of any references on the RHS
-
-    if (JSP_SHOULD_EXECUTE) {
-      if (op=='=') {
-        if (lhs) jsvReplaceWithOrAddToRoot(lhs, rhs);
-        else { // we only get here in the '({a: undefined}).a=5' case (#1916)
-          lhs = rhs;
-          rhs = NULL;
-        }
-      } else {
-        if (op==LEX_PLUSEQUAL) op='+';
-        else if (op==LEX_MINUSEQUAL) op='-';
-        else if (op==LEX_MULEQUAL) op='*';
-        else if (op==LEX_DIVEQUAL) op='/';
-        else if (op==LEX_MODEQUAL) op='%';
-        else if (op==LEX_ANDEQUAL) op='&';
-        else if (op==LEX_OREQUAL) op='|';
-        else if (op==LEX_XOREQUAL) op='^';
-        else if (op==LEX_RSHIFTEQUAL) op=LEX_RSHIFT;
-        else if (op==LEX_LSHIFTEQUAL) op=LEX_LSHIFT;
-        else if (op==LEX_RSHIFTUNSIGNEDEQUAL) op=LEX_RSHIFTUNSIGNED;
-        if (op=='+' && jsvIsName(lhs)) {
-          JsVar *currentValue = jsvSkipName(lhs);
-          if (jsvIsBasicString(currentValue) && jsvGetRefs(currentValue)==1 && rhs!=currentValue) {
-            /* A special case for string += where this is the only use of the string
-            * and we're not appending to ourselves. In this case we can do a
-            * simple append (rather than clone + append)*/
-            JsVar *str = jsvAsString(rhs);
-            jsvAppendStringVarComplete(currentValue, str);
-            jsvUnLock(str);
-            op = 0;
-          }
-          jsvUnLock(currentValue);
-        }
-        if (op) {
-          /* Fallback which does a proper add */
-          JsVar *res = jsvMathsOpSkipNames(lhs,rhs,op);
-          if (lhs) {
-            jsvReplaceWith(lhs, res);
-            jsvUnLock(res);
-          } else
-            lhs = res;
-        }
-      }
-    }
-    jsvUnLock(rhs);
-    lhs = jsvSkipNameAndUnLock(lhs);
   }
   return lhs;
 }
 
+/// Bit set for each assignment operator token (relative to LEX_EQUAL), apart from '='
+#define JSP_ASSIGNMENT_OPS ( \
+    (1UL<<(LEX_PLUSEQUAL-LEX_EQUAL)) | (1UL<<(LEX_MINUSEQUAL-LEX_EQUAL)) | \
+    (1UL<<(LEX_MULEQUAL-LEX_EQUAL)) | (1UL<<(LEX_DIVEQUAL-LEX_EQUAL)) | (1UL<<(LEX_MODEQUAL-LEX_EQUAL)) | \
+    (1UL<<(LEX_ANDEQUAL-LEX_EQUAL)) | (1UL<<(LEX_OREQUAL-LEX_EQUAL)) | (1UL<<(LEX_XOREQUAL-LEX_EQUAL)) | \
+    (1UL<<(LEX_RSHIFTEQUAL-LEX_EQUAL)) | (1UL<<(LEX_LSHIFTEQUAL-LEX_EQUAL)) | (1UL<<(LEX_RSHIFTUNSIGNEDEQUAL-LEX_EQUAL)))
 
-JsVar *jspeAssignmentExpression() {
-  return __jspeAssignmentExpression(jspeConditionalExpression());
+static bool jspIsAssignmentOp(int tk) {
+  if (tk=='=') return true;
+  unsigned int i = (unsigned int)(tk-LEX_EQUAL);
+  return i<32 && ((JSP_ASSIGNMENT_OPS>>i)&1);
+}
+
+/// Handle an assignment (the current token is an assignment operator)
+static NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
+  JsVar *rhs;
+  int op = lex->tk;
+  JSP_ASSERT_MATCH(op);
+  rhs = jspeAssignmentExpression();
+  rhs = jsvSkipNameAndUnLock(rhs); // ensure we get rid of any references on the RHS
+
+  if (JSP_SHOULD_EXECUTE) {
+    if (op=='=') {
+      if (lhs) jsvReplaceWithOrAddToRoot(lhs, rhs);
+      else { // we only get here in the '({a: undefined}).a=5' case (#1916)
+        lhs = rhs;
+        rhs = NULL;
+      }
+    } else {
+      switch (op) {
+        case LEX_PLUSEQUAL: op='+'; break;
+        case LEX_MINUSEQUAL: op='-'; break;
+        case LEX_MULEQUAL: op='*'; break;
+        case LEX_DIVEQUAL: op='/'; break;
+        case LEX_MODEQUAL: op='%'; break;
+        case LEX_ANDEQUAL: op='&'; break;
+        case LEX_OREQUAL: op='|'; break;
+        case LEX_XOREQUAL: op='^'; break;
+        case LEX_RSHIFTEQUAL: op=LEX_RSHIFT; break;
+        case LEX_LSHIFTEQUAL: op=LEX_LSHIFT; break;
+        case LEX_RSHIFTUNSIGNEDEQUAL: op=LEX_RSHIFTUNSIGNED; break;
+      }
+      if (op=='+' && jsvIsName(lhs)) {
+        JsVar *currentValue = jsvSkipName(lhs);
+        if (jsvIsBasicString(currentValue) && jsvGetRefs(currentValue)==1 && rhs!=currentValue) {
+          /* A special case for string += where this is the only use of the string
+          * and we're not appending to ourselves. In this case we can do a
+          * simple append (rather than clone + append)*/
+          JsVar *str = jsvAsString(rhs);
+          jsvAppendStringVarComplete(currentValue, str);
+          jsvUnLock(str);
+          op = 0;
+        }
+        jsvUnLock(currentValue);
+      }
+      if (op) {
+        /* Fallback which does a proper add */
+        JsVar *res = jsvMathsOpSkipNames(lhs,rhs,op);
+        if (lhs) {
+          jsvReplaceWith(lhs, res);
+          jsvUnLock(res);
+        } else
+          lhs = res;
+      }
+    }
+  }
+  jsvUnLock(rhs);
+  return jsvSkipNameAndUnLock(lhs);
+}
+
+/** Parse an AssignmentExpression (which includes Conditional, Binary and Unary
+ * expressions). Rather than having a function for each level of the grammar
+ * that calls the next (which costs a stack frame for each level), we parse a
+ * unary expression and then only call the functions for binary/conditional/
+ * assignment operators if the next token is one of them. */
+NO_INLINE JsVar *jspeAssignmentExpression() {
+  JsVar *a = jspeUnaryExpression();
+  if (jspeGetBinaryExpressionPrecedence(lex->tk))
+    a = __jspeBinaryExpression(a, 0);
+  if (lex->tk=='?')
+    a = __jspeConditionalExpression(a);
+  if (jspIsAssignmentOp(lex->tk))
+    a = __jspeAssignmentExpression(a);
+  return a;
 }
 
 // ',' is allowed to add multiple expressions, this is not allowed in jspeAssignmentExpression
@@ -2305,7 +2397,10 @@ NO_INLINE void jspeBlock() {
 
 NO_INLINE JsVar *jspeBlockOrStatement() {
   if (lex->tk=='{') {
-    jspeBlock();
+    // same as jspeBlock(), but avoids another level of recursion for if/for/while blocks
+    JSP_ASSERT_MATCH('{');
+    jspeBlockNoBrackets();
+    if (!JSP_SHOULDNT_PARSE) JSP_MATCH('}');
     return 0;
   } else {
     JsVar *v = jspeStatement();
@@ -2609,6 +2704,199 @@ NO_INLINE JsVar *jspGetBuiltinPrototype(JsVar *obj) {
   return 0;
 }
 
+#ifndef SAVE_ON_FLASH_EXTREME
+/** `for (a in b)` or `for (a of b)`, called with lex->tk==LEX_R_IN/LEX_R_OF.
+ * This is a separate function to jspeStatementFor so the normal FOR loop
+ * doesn't need stack space for all this. */
+static NO_INLINE void jspeStatementForIn(JsVar *forStatement, bool wasInLoop, bool startsWithConst) {
+  bool isForOf = lex->tk == LEX_R_OF;
+  // for (i in array)  or   for (i of array)
+  // where i = forStatement
+  if (JSP_SHOULD_EXECUTE && !jsvIsName(forStatement)) {
+    jsExceptionHere(JSET_ERROR, "for(a %s b) - 'a' must be a variable name, not %t", isForOf?"of":"in", forStatement);
+    return;
+  }
+
+  JSP_ASSERT_MATCH(lex->tk); // skip over in/of
+  JsVar *array = jsvSkipNameAndUnLock(jspeExpression());
+
+  JslCharPos forBodyStart;
+  jslCharPosFromLex(&forBodyStart);
+  JSP_MATCH_WITH_CLEANUP_AND_RETURN(')', jsvUnLock(array);jslCharPosFree(&forBodyStart);, );
+
+  // Simply scan over the loop the first time without executing to figure out where it ends
+  // OPT: we could skip the first parse and actually execute the first time
+  JSP_SAVE_EXECUTE();
+  jspSetNoExecute();
+  execInfo.execute |= EXEC_IN_LOOP;
+  jsvUnLock(jspeBlockOrStatement());
+  JslCharPos forBodyEnd;
+  jslCharPosNew(&forBodyEnd, lex->sourceVar, lex->tokenStart);
+  if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
+  JSP_RESTORE_EXECUTE();
+  // Now start executing properly
+  if (JSP_SHOULD_EXECUTE) {
+    if (jsvIsIterable(array)) {
+      JsvIsInternalChecker checkerFunction = jsvGetInternalFunctionCheckerFor(array);
+      JsVar *foundPrototype = 0;
+      if (!isForOf) // for..in
+        foundPrototype = jspGetBuiltinPrototype(array);
+
+      JsvIterator it;
+      jsvIteratorNew(&it, array, isForOf ?
+          /* for of */ JSIF_EVERY_ARRAY_ELEMENT :
+          /* for in */ JSIF_DEFINED_ARRAY_ElEMENTS);
+      bool hasHadBreak = false;
+      while (JSP_SHOULD_EXECUTE && jsvIteratorHasElement(&it) && !hasHadBreak) {
+        JsVar *loopIndexVar = jsvIteratorGetKey(&it);
+        bool ignore = false;
+        if (checkerFunction && checkerFunction(loopIndexVar)) {
+          ignore = true;
+          if (!isForOf &&
+              jsvIsString(loopIndexVar) &&
+              jsvIsStringEqual(loopIndexVar, JSPARSE_INHERITS_VAR))
+            foundPrototype = jsvSkipName(loopIndexVar);
+        }
+        if (!ignore) {
+          JsVar *iteratorValue;
+          if (isForOf) { // for (... of ...)
+            iteratorValue = jsvIteratorGetValue(&it);
+          } else { // for (... in ...)
+            iteratorValue = jsvAsString(loopIndexVar);
+            assert(jsvGetRefs(iteratorValue)==0);
+          }
+          if (isForOf || iteratorValue) { // could be out of memory
+            // Now write the value to our iterator
+            assert(!jsvIsName(iteratorValue));
+            if (startsWithConst) forStatement->flags &= ~JSV_CONSTANT; // for (const i in [1,2,3]) has to work
+            jsvReplaceWithOrAddToRoot(forStatement, iteratorValue);
+            if (startsWithConst) forStatement->flags |= JSV_CONSTANT;
+            jsvUnLock(iteratorValue);
+
+            jslSeekToP(&forBodyStart);
+            execInfo.execute |= EXEC_IN_LOOP;
+            jspDebuggerLoopIfCtrlC();
+            jsvUnLock(jspeBlockOrStatement());
+            if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
+
+            hasHadBreak |= jspeCheckBreakContinue();
+          }
+        }
+        jsvIteratorNext(&it);
+        jsvUnLock(loopIndexVar);
+        // if using for..in we'll skip down the prototype chain when we reach the end of the current one
+        if (!jsvIteratorHasElement(&it) && !isForOf && foundPrototype) {
+          jsvIteratorFree(&it);
+          JsVar *iterable = foundPrototype;
+          jsvIteratorNew(&it, iterable, JSIF_DEFINED_ARRAY_ElEMENTS);
+          checkerFunction = jsvGetInternalFunctionCheckerFor(iterable);
+          foundPrototype = jspGetBuiltinPrototype(iterable);
+          jsvUnLock(iterable);
+        }
+      }
+      jsvUnLock(foundPrototype);
+      jsvIteratorFree(&it);
+    } else if (!jsvIsUndefined(array)) {
+      jsExceptionHere(JSET_ERROR, "FOR loop can only iterate over Arrays, Strings or Objects, not %t", array);
+    }
+  }
+  jslSeekToP(&forBodyEnd);
+  jslCharPosFree(&forBodyStart);
+  jslCharPosFree(&forBodyEnd);
+
+  jsvUnLock(array);
+}
+#endif // SAVE_ON_FLASH_EXTREME
+
+/** The rest of a normal `for (init;cond;iter)` loop after init has been parsed.
+ * This is a separate function to jspeStatementFor so for..in doesn't need
+ * stack space for all this. */
+static NO_INLINE void jspeStatementForLoop(bool wasInLoop) {
+#ifdef JSPARSE_MAX_LOOP_ITERATIONS
+  int loopCount = JSPARSE_MAX_LOOP_ITERATIONS;
+#endif
+  bool loopCond = true;
+  bool hasHadBreak = false;
+
+  JslCharPos forCondStart;
+  jslCharPosFromLex(&forCondStart);
+  JSP_MATCH_WITH_CLEANUP_AND_RETURN(';',jslCharPosFree(&forCondStart);,);
+
+  if (lex->tk != ';') {
+    JsVar *cond = jspeExpression(); // condition
+    loopCond = JSP_SHOULD_EXECUTE && jsvGetBoolAndUnLock(jsvSkipName(cond));
+    jsvUnLock(cond);
+  }
+  JslCharPos forIterStart;
+  jslCharPosFromLex(&forIterStart);
+  JSP_MATCH_WITH_CLEANUP_AND_RETURN(';',jslCharPosFree(&forCondStart);jslCharPosFree(&forIterStart);,);
+  if (lex->tk != ')')  { // we could have 'for (;;)'
+    JSP_SAVE_EXECUTE();
+    jspSetNoExecute();
+    jsvUnLock(jspeExpression()); // iterator
+    JSP_RESTORE_EXECUTE();
+  }
+  JslCharPos forBodyStart;
+  jslSkipWhiteSpace();
+  jslCharPosFromLex(&forBodyStart); // actual for body
+  JSP_MATCH_WITH_CLEANUP_AND_RETURN(')',jslCharPosFree(&forCondStart);jslCharPosFree(&forIterStart);jslCharPosFree(&forBodyStart);,);
+
+  JSP_SAVE_EXECUTE();
+  if (!loopCond) jspSetNoExecute();
+  execInfo.execute |= EXEC_IN_LOOP;
+  jsvUnLock(jspeBlockOrStatement());
+  JslCharPos forBodyEnd;
+  jslSkipWhiteSpace();
+  jslCharPosNew(&forBodyEnd, lex->sourceVar, lex->tokenStart);
+  if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
+  if (loopCond || !JSP_SHOULD_EXECUTE) {
+    hasHadBreak |= jspeCheckBreakContinue();
+    if (hasHadBreak) loopCond = false; // was there break in the very first parse of the body? If so don't iterate!
+  }
+  if (!loopCond) JSP_RESTORE_EXECUTE();
+  if (loopCond) {
+    jslSeekToP(&forIterStart);
+    if (lex->tk != ')') jsvUnLock(jspeExpression());
+  }
+  while (!hasHadBreak && JSP_SHOULD_EXECUTE && loopCond
+#ifdef JSPARSE_MAX_LOOP_ITERATIONS
+      && loopCount-->0
+#endif
+  ) {
+    jslSeekToP(&forCondStart);
+    if (lex->tk == ';') {
+      loopCond = true;
+    } else {
+      JsVar *cond = jspeExpression();
+      loopCond = jsvGetBoolAndUnLock(jsvSkipNameAndUnLock(cond));
+    }
+    if (JSP_SHOULD_EXECUTE && loopCond) {
+      jslSeekToP(&forBodyStart);
+      execInfo.execute |= EXEC_IN_LOOP;
+      jspDebuggerLoopIfCtrlC();
+      jsvUnLock(jspeBlockOrStatement());
+      if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
+      hasHadBreak |= jspeCheckBreakContinue();
+    }
+    if (JSP_SHOULD_EXECUTE && loopCond && !hasHadBreak) {
+      jslSeekToP(&forIterStart);
+      if (lex->tk != ')') jsvUnLock(jspeExpression());
+    }
+  }
+  jslSeekToP(&forBodyEnd);
+
+  jslCharPosFree(&forCondStart);
+  jslCharPosFree(&forIterStart);
+  jslCharPosFree(&forBodyStart);
+  jslCharPosFree(&forBodyEnd);
+
+#ifdef JSPARSE_MAX_LOOP_ITERATIONS
+  if (loopCount<=0) {
+    jsExceptionHere(JSET_ERROR, "FOR loop exceeded the maximum number of iterations (" ESPR_STRINGIFY(JSPARSE_MAX_LOOP_ITERATIONS)")");
+  }
+#endif
+}
+
 NO_INLINE JsVar *jspeStatementFor() {
   JSP_ASSERT_MATCH(LEX_R_FOR);
   JSP_MATCH('(');
@@ -2621,201 +2909,20 @@ NO_INLINE JsVar *jspeStatementFor() {
   // we could have 'for (;;)' - so don't munch up our semicolon if that's all we have
   if (lex->tk != ';')
     forStatement = jspeStatement();
-  if (jspIsInterrupted()) {
-    jsvUnLock(forStatement);
-    jspeBlockEnd(oldBlockScope);
-    return 0;
-  }
-  execInfo.execute &= (JsExecFlags)~EXEC_FOR_INIT;
+  if (!jspIsInterrupted()) {
+    execInfo.execute &= (JsExecFlags)~EXEC_FOR_INIT;
 #ifndef SAVE_ON_FLASH_EXTREME
-  if (lex->tk == LEX_R_IN || lex->tk == LEX_R_OF) {
-    bool isForOf = lex->tk == LEX_R_OF;
-    // for (i in array)  or   for (i of array)
-    // where i = forStatement
-    if (JSP_SHOULD_EXECUTE && !jsvIsName(forStatement)) {
+    if (lex->tk == LEX_R_IN || lex->tk == LEX_R_OF) {
+      jspeStatementForIn(forStatement, wasInLoop, startsWithConst);
+    } else
+#endif
+    {
       jsvUnLock(forStatement);
-      jsExceptionHere(JSET_ERROR, "for(a %s b) - 'a' must be a variable name, not %t", isForOf?"of":"in", forStatement);
-      jspeBlockEnd(oldBlockScope);
-      return 0;
+      forStatement = 0;
+      jspeStatementForLoop(wasInLoop);
     }
-
-    JSP_ASSERT_MATCH(lex->tk); // skip over in/of
-    JsVar *array = jsvSkipNameAndUnLock(jspeExpression());
-
-    JslCharPos forBodyStart;
-    jslCharPosFromLex(&forBodyStart);
-    JSP_MATCH_WITH_CLEANUP_AND_RETURN(')', jsvUnLock2(forStatement, array);jslCharPosFree(&forBodyStart);jspeBlockEnd(oldBlockScope);, 0);
-
-    // Simply scan over the loop the first time without executing to figure out where it ends
-    // OPT: we could skip the first parse and actually execute the first time
-    JSP_SAVE_EXECUTE();
-    jspSetNoExecute();
-    execInfo.execute |= EXEC_IN_LOOP;
-    jsvUnLock(jspeBlockOrStatement());
-    JslCharPos forBodyEnd;
-    jslCharPosNew(&forBodyEnd, lex->sourceVar, lex->tokenStart);
-    if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
-    JSP_RESTORE_EXECUTE();
-    // Now start executing properly
-    if (JSP_SHOULD_EXECUTE) {
-      if (jsvIsIterable(array)) {
-        JsvIsInternalChecker checkerFunction = jsvGetInternalFunctionCheckerFor(array);
-        JsVar *foundPrototype = 0;
-        if (!isForOf) // for..in
-          foundPrototype = jspGetBuiltinPrototype(array);
-
-        JsvIterator it;
-        jsvIteratorNew(&it, array, isForOf ?
-            /* for of */ JSIF_EVERY_ARRAY_ELEMENT :
-            /* for in */ JSIF_DEFINED_ARRAY_ElEMENTS);
-        bool hasHadBreak = false;
-        while (JSP_SHOULD_EXECUTE && jsvIteratorHasElement(&it) && !hasHadBreak) {
-          JsVar *loopIndexVar = jsvIteratorGetKey(&it);
-          bool ignore = false;
-          if (checkerFunction && checkerFunction(loopIndexVar)) {
-            ignore = true;
-            if (!isForOf &&
-                jsvIsString(loopIndexVar) &&
-                jsvIsStringEqual(loopIndexVar, JSPARSE_INHERITS_VAR))
-              foundPrototype = jsvSkipName(loopIndexVar);
-          }
-          if (!ignore) {
-            JsVar *iteratorValue;
-            if (isForOf) { // for (... of ...)
-              iteratorValue = jsvIteratorGetValue(&it);
-            } else { // for (... in ...)
-              iteratorValue = jsvAsString(loopIndexVar);
-              assert(jsvGetRefs(iteratorValue)==0);
-            }
-            if (isForOf || iteratorValue) { // could be out of memory
-              // Now write the value to our iterator
-              assert(!jsvIsName(iteratorValue));
-              if (startsWithConst) forStatement->flags &= ~JSV_CONSTANT; // for (const i in [1,2,3]) has to work
-              jsvReplaceWithOrAddToRoot(forStatement, iteratorValue);
-              if (startsWithConst) forStatement->flags |= JSV_CONSTANT;
-              jsvUnLock(iteratorValue);
-
-              jslSeekToP(&forBodyStart);
-              execInfo.execute |= EXEC_IN_LOOP;
-              jspDebuggerLoopIfCtrlC();
-              jsvUnLock(jspeBlockOrStatement());
-              if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
-
-              hasHadBreak |= jspeCheckBreakContinue();
-            }
-          }
-          jsvIteratorNext(&it);
-          jsvUnLock(loopIndexVar);
-          // if using for..in we'll skip down the prototype chain when we reach the end of the current one
-          if (!jsvIteratorHasElement(&it) && !isForOf && foundPrototype) {
-            jsvIteratorFree(&it);
-            JsVar *iterable = foundPrototype;
-            jsvIteratorNew(&it, iterable, JSIF_DEFINED_ARRAY_ElEMENTS);
-            checkerFunction = jsvGetInternalFunctionCheckerFor(iterable);
-            foundPrototype = jspGetBuiltinPrototype(iterable);
-            jsvUnLock(iterable);
-          }
-        }
-        jsvUnLock(foundPrototype);
-        jsvIteratorFree(&it);
-      } else if (!jsvIsUndefined(array)) {
-        jsExceptionHere(JSET_ERROR, "FOR loop can only iterate over Arrays, Strings or Objects, not %t", array);
-      }
-    }
-    jslSeekToP(&forBodyEnd);
-    jslCharPosFree(&forBodyStart);
-    jslCharPosFree(&forBodyEnd);
-
-    jsvUnLock2(forStatement, array);
-#else // SAVE_ON_FLASH_EXTREME
-  if (false) {
-#endif // SAVE_ON_FLASH_EXTREME
-  } else { // ----------------------------------------------- NORMAL FOR LOOP
-#ifdef JSPARSE_MAX_LOOP_ITERATIONS
-    int loopCount = JSPARSE_MAX_LOOP_ITERATIONS;
-#endif
-    bool loopCond = true;
-    bool hasHadBreak = false;
-
-    jsvUnLock(forStatement);
-    JslCharPos forCondStart;
-    jslCharPosFromLex(&forCondStart);
-    JSP_MATCH_WITH_CLEANUP_AND_RETURN(';',jslCharPosFree(&forCondStart);jspeBlockEnd(oldBlockScope);jspeBlockEnd(oldBlockScope);,0);
-
-    if (lex->tk != ';') {
-      JsVar *cond = jspeExpression(); // condition
-      loopCond = JSP_SHOULD_EXECUTE && jsvGetBoolAndUnLock(jsvSkipName(cond));
-      jsvUnLock(cond);
-    }
-    JslCharPos forIterStart;
-    jslCharPosFromLex(&forIterStart);
-    JSP_MATCH_WITH_CLEANUP_AND_RETURN(';',jslCharPosFree(&forCondStart);jslCharPosFree(&forIterStart);jspeBlockEnd(oldBlockScope);,0);
-    if (lex->tk != ')')  { // we could have 'for (;;)'
-      JSP_SAVE_EXECUTE();
-      jspSetNoExecute();
-      jsvUnLock(jspeExpression()); // iterator
-      JSP_RESTORE_EXECUTE();
-    }
-    JslCharPos forBodyStart;
-    jslSkipWhiteSpace();
-    jslCharPosFromLex(&forBodyStart); // actual for body
-    JSP_MATCH_WITH_CLEANUP_AND_RETURN(')',jslCharPosFree(&forCondStart);jslCharPosFree(&forIterStart);jslCharPosFree(&forBodyStart);jspeBlockEnd(oldBlockScope);,0);
-
-    JSP_SAVE_EXECUTE();
-    if (!loopCond) jspSetNoExecute();
-    execInfo.execute |= EXEC_IN_LOOP;
-    jsvUnLock(jspeBlockOrStatement());
-    JslCharPos forBodyEnd;
-    jslSkipWhiteSpace();
-    jslCharPosNew(&forBodyEnd, lex->sourceVar, lex->tokenStart);
-    if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
-    if (loopCond || !JSP_SHOULD_EXECUTE) {
-      hasHadBreak |= jspeCheckBreakContinue();
-      if (hasHadBreak) loopCond = false; // was there break in the very first parse of the body? If so don't iterate!
-    }
-    if (!loopCond) JSP_RESTORE_EXECUTE();
-    if (loopCond) {
-      jslSeekToP(&forIterStart);
-      if (lex->tk != ')') jsvUnLock(jspeExpression());
-    }
-    while (!hasHadBreak && JSP_SHOULD_EXECUTE && loopCond
-#ifdef JSPARSE_MAX_LOOP_ITERATIONS
-        && loopCount-->0
-#endif
-    ) {
-      jslSeekToP(&forCondStart);
-      if (lex->tk == ';') {
-        loopCond = true;
-      } else {
-        JsVar *cond = jspeExpression();
-        loopCond = jsvGetBoolAndUnLock(jsvSkipNameAndUnLock(cond));
-      }
-      if (JSP_SHOULD_EXECUTE && loopCond) {
-        jslSeekToP(&forBodyStart);
-        execInfo.execute |= EXEC_IN_LOOP;
-        jspDebuggerLoopIfCtrlC();
-        jsvUnLock(jspeBlockOrStatement());
-        if (!wasInLoop) execInfo.execute &= (JsExecFlags)~EXEC_IN_LOOP;
-        hasHadBreak |= jspeCheckBreakContinue();
-      }
-      if (JSP_SHOULD_EXECUTE && loopCond && !hasHadBreak) {
-        jslSeekToP(&forIterStart);
-        if (lex->tk != ')') jsvUnLock(jspeExpression());
-      }
-    }
-    jslSeekToP(&forBodyEnd);
-
-    jslCharPosFree(&forCondStart);
-    jslCharPosFree(&forIterStart);
-    jslCharPosFree(&forBodyStart);
-    jslCharPosFree(&forBodyEnd);
-
-#ifdef JSPARSE_MAX_LOOP_ITERATIONS
-    if (loopCount<=0) {
-      jsExceptionHere(JSET_ERROR, "FOR loop exceeded the maximum number of iterations (" ESPR_STRINGIFY(JSPARSE_MAX_LOOP_ITERATIONS)")");
-    }
-#endif
   }
+  jsvUnLock(forStatement);
   jspeBlockEnd(oldBlockScope);
   return 0;
 }
