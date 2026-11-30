@@ -34,7 +34,6 @@
 #include "nvs_flash.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 
 #include "lwip/dns.h"
 #include "jsinteractive.h"
@@ -115,11 +114,12 @@ static bool g_connectAfterStaStart = false;
  *  - esp_ping callbacks run on the esp_ping task
  * Espruino's JsVar memory (and the g_js*Callback globals) may only be touched from the
  * interpreter task, so those callbacks must not use them. Instead they copy plain C data
- * into a WifiQueueMsg and post it with wifiQueuePost(), which also pushes an EVC_WIFI custom
- * event into Espruino's IO event queue. jswrap_esp32_wifi_eventHandler() (an EV_CUSTOM handler)
- * then drains the queue on the interpreter task, where wifi_process_msg() does all the JsVar
- * work. Using EV_CUSTOM rather than an idle handler means no code runs in the idle loop unless
- * a Wifi event actually arrived. */
+ * into a WifiQueueMsg and post it with wifiQueuePost(). Like the Bluetooth stack does with
+ * EV_BLUETOOTH_PENDING, the message is carried inside Espruino's own IO event queue: an EV_CUSTOM
+ * event whose first bytes are EVC_WIFI | (WifiQueueType << EVC_DATA_SHIFT), followed by only
+ * the union member that this message type uses. jswrap_esp32_wifi_eventHandler() unpacks it on
+ * the interpreter task, where wifi_process_msg() does all the JsVar work. No separate FreeRTOS
+ * queue and no idle handler are needed. */
 typedef enum {
   WQ_STA_DISCONNECTED,
   WQ_STA_CONNECTED,
@@ -160,35 +160,68 @@ typedef struct {
   } u;
 } WifiQueueMsg;
 
-#define WIFI_QUEUE_LEN 16
-static QueueHandle_t g_wifiQueue = NULL;
-/// Set if a message had to be dropped because the queue was full (reported from the idle handler)
+/// Bytes in front of the payload in each EV_CUSTOM event
+#define WIFI_EVENT_HDR_LEN ((int)sizeof(IOCustomEventFlags))
+/// Largest payload that fits into one Espruino IO event
+#define WIFI_EVENT_MAX_PAYLOAD (IOEVENT_MAX_LEN - WIFI_EVENT_HDR_LEN)
+
+/* Every payload must fit into one IO event, or it would be truncated. The struct sizes come from
+ * ESP-IDF/lwIP and can change between IDF versions, so check them at compile time. */
+#define WIFI_ASSERT_FITS(member) \
+  _Static_assert(sizeof(((WifiQueueMsg*)0)->u.member) <= WIFI_EVENT_MAX_PAYLOAD, \
+                 "Wifi event payload u." #member " does not fit in IOEVENT_MAX_LEN")
+WIFI_ASSERT_FITS(staDisconnected);
+WIFI_ASSERT_FITS(staConnected);
+WIFI_ASSERT_FITS(gotIp);
+#if CONFIG_LWIP_IPV6
+WIFI_ASSERT_FITS(gotIp6);
+#endif
+WIFI_ASSERT_FITS(mac);
+WIFI_ASSERT_FITS(scan);
+WIFI_ASSERT_FITS(dns);
+WIFI_ASSERT_FITS(ping);
+_Static_assert(WQ_PING <= 0xFF, "WifiQueueType must fit in 8 bits");
+_Static_assert(sizeof(IOCustomEventFlags) >= 2, "IOCustomEventFlags must hold EVC_WIFI and the WifiQueueType");
+
+/// Set if a message had to be dropped because the IO event queue was full (reported from the event handler)
 static volatile bool g_wifiQueueOverflow = false;
 /// Sequence number for ping events (interpreter task only)
 static uint8_t g_seq_no;
 
+/// Number of payload bytes that a message of the given type carries
+static int wifiPayloadSize(WifiQueueType type) {
+  switch (type) {
+  case WQ_STA_DISCONNECTED:   return sizeof(((WifiQueueMsg*)0)->u.staDisconnected);
+  case WQ_STA_CONNECTED:      return sizeof(((WifiQueueMsg*)0)->u.staConnected);
+  case WQ_GOT_IP:             return sizeof(((WifiQueueMsg*)0)->u.gotIp);
+#if CONFIG_LWIP_IPV6
+  case WQ_GOT_IP6:            return sizeof(((WifiQueueMsg*)0)->u.gotIp6);
+#endif
+  case WQ_AP_STACONNECTED:
+  case WQ_AP_STADISCONNECTED: return sizeof(((WifiQueueMsg*)0)->u.mac);
+  case WQ_SCAN_DONE:          return sizeof(((WifiQueueMsg*)0)->u.scan);
+  case WQ_DNS_RESULT:         return sizeof(((WifiQueueMsg*)0)->u.dns);
+  case WQ_PING:               return sizeof(((WifiQueueMsg*)0)->u.ping);
+  case WQ_AP_START:
+  case WQ_AP_STOP:
+  default:                    return 0;
+  }
+}
+
 /** Post a message to the interpreter task. Safe to call from any FreeRTOS task (not from an ISR).
  * Never touches JsVars. Returns false (and flags an overflow) if the message was dropped. */
 static bool wifiQueuePost(const WifiQueueMsg *msg) {
-  if (!g_wifiQueue || xQueueSend(g_wifiQueue, msg, 0) != pdTRUE) {
+  uint8_t buf[IOEVENT_MAX_LEN];
+  IOCustomEventFlags flags = (IOCustomEventFlags)(EVC_WIFI | (msg->type << EVC_DATA_SHIFT));
+  int len = wifiPayloadSize(msg->type);
+  memcpy(buf, &flags, WIFI_EVENT_HDR_LEN);
+  memcpy(&buf[WIFI_EVENT_HDR_LEN], &msg->u, len);
+  // jshPushEvent also wakes the interpreter task (jshHadEvent)
+  if (!jshPushEvent(EV_CUSTOM, buf, WIFI_EVENT_HDR_LEN + len)) {
     g_wifiQueueOverflow = true;
     return false;
   }
-  /* Tell the interpreter task there is something to process (this also wakes it via jshHadEvent).
-   * If the IO queue is full the message stays in g_wifiQueue and is picked up by the next
-   * EVC_WIFI event, since the handler drains everything that is queued. */
-  jshPushCustomEvent(EVC_WIFI);
   return true;
-}
-
-/// Throw away anything still queued (eg. after a soft reset). Interpreter task only.
-static void wifiQueueFlush() {
-  if (!g_wifiQueue) return;
-  WifiQueueMsg msg;
-  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE) {
-    if (msg.type == WQ_SCAN_DONE) free(msg.u.scan.list);
-  }
-  g_wifiQueueOverflow = false;
 }
 
 #define EXPECT_CB_EXCEPTION(jsCB)   jsExceptionHere(JSET_ERROR, "Expecting callback function but got %v", jsCB)
@@ -667,7 +700,7 @@ static void wifi_process_msg(const WifiQueueMsg *msg) {
  *
  * THIS RUNS ON THE esp_event LOOP TASK, NOT THE INTERPRETER TASK. It must not use any JsVar,
  * jsi* js* function or g_js*Callback variable. It does the plain-C work that has to happen right
- * away and posts a copy of the event to g_wifiQueue; wifi_process_msg() does the JavaScript side. */
+ * away and posts a copy of the event with wifiQueuePost(); wifi_process_msg() does the JavaScript side. */
 static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
   WifiQueueMsg msg;
   memset(&msg, 0, sizeof(msg));
@@ -774,8 +807,6 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
  * handler.
  */
 void esp32_wifi_init() {
-  if (!g_wifiQueue) g_wifiQueue = xQueueCreate(WIFI_QUEUE_LEN, sizeof(WifiQueueMsg));
-  ESP_ERROR_CHECK(g_wifiQueue ? ESP_OK : ESP_ERR_NO_MEM);
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
   esp_netif_create_default_wifi_ap();
@@ -828,7 +859,6 @@ static void queueWifiCallbackAndUnLock(
  */
 void jswrap_esp32_wifi_soft_init() {
   jsDebug(DBG_INFO, "jswrap_esp32_wifi_soft_init()\n");
-  wifiQueueFlush(); // drop events that belong to the previous JS session
   JsNetwork net;
   networkCreate(&net, JSNETWORKTYPE_ESP32); // Set the network type to be ESP32
   networkState = NETWORKSTATE_ONLINE; // Set the global state of the networking to be online
@@ -845,8 +875,10 @@ void jswrap_esp32_wifi_soft_init() {
  * memory, and a late event could call a function from the previous program.
  */
 void jswrap_esp32_wifi_kill() {
-  // Events still queued belong to the program that is going away
-  wifiQueueFlush();
+  /* Wifi events that are still in the IO event queue are processed after the reset. That is safe:
+   * the callbacks below are cleared, so they only update the Wifi state flags, emit Wifi.on()
+   * events and free any scan list. */
+  g_wifiQueueOverflow = false;
   g_pingActive = false;
   JsVar **callbacks[] = {
     &g_jsDisconnectCallback, &g_jsGotIpCallback, &g_jsPingCallback,
@@ -863,17 +895,24 @@ void jswrap_esp32_wifi_kill() {
   "type" : "EV_CUSTOM",
   "generate" : "jswrap_esp32_wifi_eventHandler"
 }*/
-/** EV_CUSTOM handler (interpreter task): when an EVC_WIFI event arrives, process the events that
- * the ESP-IDF callbacks queued from other tasks. */
+/** EV_CUSTOM handler (interpreter task): unpack an EVC_WIFI event that one of the ESP-IDF
+ * callbacks posted from another task, and process it. */
 void jswrap_esp32_wifi_eventHandler(IOEventFlags eventFlags, uint8_t *data, int length) {
   NOT_USED(eventFlags);
-  if (length < (int)sizeof(IOCustomEventFlags)) return;
-  IOCustomEventFlags customFlags = *(IOCustomEventFlags*)data;
+  if (length < WIFI_EVENT_HDR_LEN) return;
+  IOCustomEventFlags customFlags;
+  memcpy(&customFlags, data, WIFI_EVENT_HDR_LEN); // data may not be aligned
   if ((customFlags & EVC_TYPE_MASK) != EVC_WIFI) return;
-  if (!g_wifiQueue) return;
   WifiQueueMsg msg;
-  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE)
-    wifi_process_msg(&msg);
+  memset(&msg, 0, sizeof(msg));
+  msg.type = (WifiQueueType)((customFlags >> EVC_DATA_SHIFT) & 0xFF);
+  int len = wifiPayloadSize(msg.type);
+  if (length - WIFI_EVENT_HDR_LEN != len) {
+    jsWarn("Wifi: bad event length %d for type %d", length, (int)msg.type);
+    return;
+  }
+  memcpy(&msg.u, &data[WIFI_EVENT_HDR_LEN], len);
+  wifi_process_msg(&msg);
   if (g_wifiQueueOverflow) {
     g_wifiQueueOverflow = false;
     jsWarn("Wifi: event queue full, some events were dropped");
