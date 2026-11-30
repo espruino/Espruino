@@ -263,6 +263,9 @@ Notes:
   use its own timeout and the `getDetails().status` field.
 * the `connect` call automatically enabled station mode, it can be disabled
   again by calling `disconnect`.
+* [ESP32 only] on success the callback is invoked with a second argument, an
+  object with the station's `ip`, `netmask` and `gw`. ESP8266 does not pass
+  this second argument.
 
 */
 
@@ -272,7 +275,7 @@ Notes:
   "name"     : "scan",
   "generate" : "jswrap_wifi_scan",
   "params"   : [
-    ["callback", "JsVar", "A `callback(err, ap_list)` function to be called back on completion. `err==null` and `ap_list` is an array on success, or `err` is an error string and `ap_list` is undefined on failure."],
+    ["callback", "JsVar", "A `callback(ap_list)` function to be called back with an array of APs when the scan completes."],
     ["options", "JsVar", "[2v30+ ESP32] Optional options for scanning `{ passive: bool }`"]
   ]
 }
@@ -508,7 +511,8 @@ Return the station IP information in an object as follows:
 * gw - The network gateway as string (ESP8266/ESP32 only)
 * mac - The MAC address as string of the form 00:00:00:00:00:00
 
-Note that the `ip`, `netmask`, and `gw` fields are omitted if no connection is established:
+Note that the `ip`, `netmask`, and `gw` fields are omitted if no connection is established. `err` is
+always `null`; a missing connection is signalled by the omitted fields above, not by `err`.
 */
 
 /*JSON{
@@ -528,6 +532,7 @@ Return the access point IP information in an object which contains:
 * gw - The network gateway as string
 * mac - The MAC address as string of the form 00:00:00:00:00:00
 
+`err` is always `null`; a missing connection is signalled by omitted `ip`/`netmask`/`gw` fields, not by `err`.
 */
 
 /*JSON{

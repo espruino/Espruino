@@ -1290,6 +1290,7 @@ void jswrap_wifi_startAP(
   err = esp_wifi_set_mode( mode | WIFI_MODE_AP);
   if (err != ESP_OK) {
     jsError( "jswrap_wifi_startAP: esp_wifi_set_mode: %d(%s)", err,wifiErrorToString(err));
+    queueWifiCallbackAndUnLock(&g_jsAPStartedCallback, jsvNewFromString(wifiErrorToString(err)), NULL);
     return;
   }
 
@@ -1297,6 +1298,7 @@ void jswrap_wifi_startAP(
   if (err != ESP_OK) {
     jsError( "jswrap_wifi_startAP: wifi_set_config: %d - ssid=%.*s, password=%s, authMode=%d, maxConnections=%d, beacon=%d, channel=%d",
       err, apConfig.ssid_len, apConfig.ssid, apConfig.password, apConfig.authmode, apConfig.max_connection, apConfig.beacon_interval, apConfig.channel);
+    queueWifiCallbackAndUnLock(&g_jsAPStartedCallback, jsvNewFromString(wifiErrorToString(err)), NULL);
     return;
   }
 
@@ -1304,13 +1306,18 @@ void jswrap_wifi_startAP(
   err = esp_wifi_start();
   if (err != ESP_OK) {
     jsError( "jswrap_wifi_startAP: esp_wifi_start: %d(%s)", err,wifiErrorToString(err));
+    queueWifiCallbackAndUnLock(&g_jsAPStartedCallback, jsvNewFromString(wifiErrorToString(err)), NULL);
     return;
   }
 }
 
 
 JsVar *jswrap_wifi_getStatus(JsVar *jsCallback) {
-  UNUSED(jsCallback);
+  // Check callback
+  if (jsCallback != NULL && !jsvIsNull(jsCallback) && !jsvIsFunction(jsCallback)) {
+    EXPECT_CB_EXCEPTION(jsCallback);
+    return NULL;
+  }
   // We have to determine the following information:
   //
   // - [done] The status of the station interface
@@ -1397,6 +1404,12 @@ JsVar *jswrap_wifi_getStatus(JsVar *jsCallback) {
   jsvObjectSetStringChild(jsWiFiStatus, "mode", wifiModeToString(mode));
   jsvObjectSetStringChild(jsWiFiStatus, "powersave", psTypeStr);
 
+  // Schedule callback if a function was provided
+  if (jsvIsFunction(jsCallback)) {
+    JsVar *params[1];
+    params[0] = jsWiFiStatus;
+    jsiQueueEvents(NULL, jsCallback, params, 1);
+  }
   return jsWiFiStatus;
 }
 
@@ -1727,6 +1740,12 @@ JsVar *jswrap_wifi_getAPIP(JsVar *jsCallback) {
 }
 
 JsVar *jswrap_wifi_getHostname(JsVar *jsCallback) {
+  // Check callback
+  if (jsCallback != NULL && !jsvIsNull(jsCallback) && !jsvIsFunction(jsCallback)) {
+    EXPECT_CB_EXCEPTION(jsCallback);
+    return NULL;
+  }
+
   const char *hostname = NULL;
   esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
 
@@ -1738,7 +1757,15 @@ JsVar *jswrap_wifi_getHostname(JsVar *jsCallback) {
   } else {
     hostname = "";
   }
-  return jsvNewFromString(hostname ? hostname : "");
+  JsVar *jsHostname = jsvNewFromString(hostname ? hostname : "");
+
+  // Schedule callback if a function was provided
+  if (jsvIsFunction(jsCallback)) {
+    JsVar *params[1];
+    params[0] = jsHostname;
+    jsiQueueEvents(NULL, jsCallback, params, 1);
+  }
+  return jsHostname;
 }
 
 void jswrap_wifi_setHostname(JsVar *jsHostname, JsVar *jsCallback) {
