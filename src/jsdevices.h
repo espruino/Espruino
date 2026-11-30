@@ -137,6 +137,9 @@ typedef enum {
 #ifdef NRF52_SERIES
   EVC_LPCOMP, // jswrap_espruino: E.setComparator / E.on("comparator" event
 #endif
+#ifdef ESP32
+  EVC_WIFI, // libs/network/esp32: ESP-IDF Wifi/IP/DNS/ping event waiting in the Wifi queue
+#endif
   EVC_TYPE_MASK = 255,
   EVC_DATA_SHIFT = 8,
   EVC_DATA_LPCOMP_UP = 256

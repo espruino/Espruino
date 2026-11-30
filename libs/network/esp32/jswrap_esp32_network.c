@@ -115,8 +115,11 @@ static bool g_connectAfterStaStart = false;
  *  - esp_ping callbacks run on the esp_ping task
  * Espruino's JsVar memory (and the g_js*Callback globals) may only be touched from the
  * interpreter task, so those callbacks must not use them. Instead they copy plain C data
- * into a WifiQueueMsg and post it with wifiQueuePost(). jswrap_esp32_wifi_idle() drains
- * the queue on the interpreter task, where wifi_process_msg() does all the JsVar work. */
+ * into a WifiQueueMsg and post it with wifiQueuePost(), which also pushes an EVC_WIFI custom
+ * event into Espruino's IO event queue. jswrap_esp32_wifi_eventHandler() (an EV_CUSTOM handler)
+ * then drains the queue on the interpreter task, where wifi_process_msg() does all the JsVar
+ * work. Using EV_CUSTOM rather than an idle handler means no code runs in the idle loop unless
+ * a Wifi event actually arrived. */
 typedef enum {
   WQ_STA_DISCONNECTED,
   WQ_STA_CONNECTED,
@@ -171,7 +174,10 @@ static bool wifiQueuePost(const WifiQueueMsg *msg) {
     g_wifiQueueOverflow = true;
     return false;
   }
-  jshHadEvent(); // wake the interpreter task if it is sleeping
+  /* Tell the interpreter task there is something to process (this also wakes it via jshHadEvent).
+   * If the IO queue is full the message stays in g_wifiQueue and is picked up by the next
+   * EVC_WIFI event, since the handler drains everything that is queued. */
+  jshPushCustomEvent(EVC_WIFI);
   return true;
 }
 
@@ -528,7 +534,7 @@ static void wifi_process_ping(const WifiQueueMsg *msg) {
   jsvUnLock(jsPingResponse);
 }
 
-/** Handle one queued event. Runs on the interpreter task (from jswrap_esp32_wifi_idle), so this is
+/** Handle one queued event. Runs on the interpreter task (from jswrap_esp32_wifi_eventHandler), so this is
  * where all the JsVar work happens. */
 static void wifi_process_msg(const WifiQueueMsg *msg) {
   switch (msg->type) {
@@ -854,24 +860,24 @@ void jswrap_esp32_wifi_kill() {
 }
 
 /*JSON{
-  "type" : "idle",
-  "generate" : "jswrap_esp32_wifi_idle"
+  "type" : "EV_CUSTOM",
+  "generate" : "jswrap_esp32_wifi_eventHandler"
 }*/
-/** Called from the Espruino idle loop (interpreter task): process the events that the
- * ESP-IDF callbacks queued from other tasks. Returns true if anything was handled. */
-bool jswrap_esp32_wifi_idle() {
-  if (!g_wifiQueue) return false;
-  bool handled = false;
+/** EV_CUSTOM handler (interpreter task): when an EVC_WIFI event arrives, process the events that
+ * the ESP-IDF callbacks queued from other tasks. */
+void jswrap_esp32_wifi_eventHandler(IOEventFlags eventFlags, uint8_t *data, int length) {
+  NOT_USED(eventFlags);
+  if (length < (int)sizeof(IOCustomEventFlags)) return;
+  IOCustomEventFlags customFlags = *(IOCustomEventFlags*)data;
+  if ((customFlags & EVC_TYPE_MASK) != EVC_WIFI) return;
+  if (!g_wifiQueue) return;
   WifiQueueMsg msg;
-  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE) {
+  while (xQueueReceive(g_wifiQueue, &msg, 0) == pdTRUE)
     wifi_process_msg(&msg);
-    handled = true;
-  }
   if (g_wifiQueueOverflow) {
     g_wifiQueueOverflow = false;
     jsWarn("Wifi: event queue full, some events were dropped");
   }
-  return handled;
 }
 
 void jswrap_wifi_disconnect(JsVar *jsCallback) {
@@ -890,20 +896,23 @@ void jswrap_wifi_disconnect(JsVar *jsCallback) {
     return;
   }
 
-  // Save the callback for later execution.
-  g_jsDisconnectCallback = jsvLockAgainSafe(jsCallback);
-
   // Call the ESP-IDF to disconnect us from the access point.
   jsDebug(DBG_INFO, "Disconnecting.....\n");
 
   // turn off auto-connect
   g_connectAfterStaStart = false;
   g_retryCounter = 0; // flag so we don't attempt to reconnect
+  bool wasConnected = g_isStaConnected;
   err = esp_wifi_disconnect();
   if (err != ESP_OK) {
     jsDebug(DBG_INFO, "jswrap_wifi_disconnect: esp_wifi_disconnect rc=%d(%s)\n", err,wifiErrorToString(err));
   }
-  if (jsvIsFunction(jsCallback)) {
+  if (!jsvIsFunction(jsCallback)) return;
+  if (wasConnected && err == ESP_OK) {
+    // A WIFI_EVENT_STA_DISCONNECTED will follow - call the callback from there (WQ_STA_DISCONNECTED)
+    g_jsDisconnectCallback = jsvLockAgain(jsCallback);
+  } else {
+    // Not connected (or disconnect failed): no event will come, so call back right away
     jsiQueueEvents(NULL, jsCallback, NULL, 0);
   }
 }
