@@ -85,7 +85,15 @@ A utility function to split a URL into parts
 This is useful in web servers for instance when handling a request.
 
 For instance `url.parse("/a?b=c&d=e",true)` returns
-`{"method":"GET","host":"","path":"/a?b=c&d=e","pathname":"/a","search":"?b=c&d=e","port":80,"query":{"b":"c","d":"e"}}`
+`{"method":"GET","host":"","path":"/a?b=c&d=e","pathname":"/a","search":"?b=c&d=e","port":null,"query":{"b":"c","d":"e"}}`
+
+```
+var u = url.parse("http://www.espruino.com:8080/foo?x=1&y=2", true);
+u.host // returns "www.espruino.com"
+u.port // returns 8080
+u.pathname // returns "/foo"
+u.query // returns {x:"1", y:"2"}
+```
 */
 JsVar *jswrap_url_parse(JsVar *url, bool parseQuery) {
   if (!jsvIsString(url)) return 0;
@@ -358,6 +366,15 @@ Create a Server
 When a request to the server is made, the callback is called. In the callback
 you can use the methods on the connection to send data. You can also add
 `connection.on('data',function() { ... })` to listen for received data
+
+```
+var server = require("net").createServer(function(socket) {
+  socket.on("data", function(data) {
+    socket.end("You said: "+data); // reply, then close the connection
+  });
+});
+server.listen(1234);
+```
 */
 
 JsVar *jswrap_net_createServer(JsVar *callback) {
@@ -386,6 +403,15 @@ JsVar *jswrap_net_createServer(JsVar *callback) {
   "return_object" : "Socket"
 }
 Create a TCP socket connection
+
+```
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.on("data", function(data) { print("Got", data); });
+  socket.on("close", function() { print("Closed"); });
+  socket.write("Hello");
+});
+// prints "Got You said: Hello" then "Closed" (for the server in `net.createServer`)
+```
 */
 JsVar *jswrap_net_connect(JsVar *options, JsVar *callback, SocketType socketType) {
   bool unlockOptions = false;
@@ -463,6 +489,20 @@ page for more information on how to use it.
   "return_object" : "dgramSocket"
 }
 Create a UDP socket
+
+```
+var dgram = require("dgram");
+// receive messages
+var server = dgram.createSocket("udp4");
+server.on("message", function(msg, info) {
+  print("Got", msg, "from", info.address);
+});
+server.bind(1234);
+// send a message
+var client = dgram.createSocket("udp4");
+client.send("Hello", 1234, "192.168.1.50");
+// prints "Got Hello from 192.168.1.42" on the receiving device
+```
 */
 JsVar *jswrap_dgram_createSocket(JsVar *type, JsVar *callback) {
   NOT_USED(type);
@@ -477,7 +517,7 @@ JsVar *jswrap_dgram_createSocket(JsVar *type, JsVar *callback) {
   "library" : "dgram",
   "class" : "dgramSocket"
 }
-An actual socket connection - allowing transmit/receive of TCP data
+An actual socket connection - allowing transmit/receive of UDP data
 */
 /*JSON{
   "type" : "method",
@@ -647,7 +687,7 @@ Options can have `ca`, `key` and `cert` fields, which should be the decoded
 content of the certificate.
 
 ```
-var options = url.parse("localhost:1234");
+var options = url.parse("https://localhost:1234");
 options.key = atob("MIIJKQ ... OZs08C");
 options.cert = atob("MIIFi ... Uf93rN+");
 options.ca = atob("MIIFgDCC ... GosQML4sc=");

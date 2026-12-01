@@ -61,6 +61,17 @@ The HTTP server request
 The 'data' event is called when data is received. If a handler is defined with
 `X.on('data', function(data) { ... })` then it will be called, otherwise data
 will be stored in an internal buffer, where it can be retrieved with `X.read()`
+
+```
+require("http").createServer(function (req, res) {
+  var body = "";
+  req.on("data", function(data) { body += data; });
+  req.on("end", function() {
+    print("Received", body); // eg. the contents of a POST request
+    res.end("Got "+body.length+" bytes");
+  });
+}).listen(80);
+```
 */
 /*JSON{
   "type" : "event",
@@ -100,6 +111,20 @@ The URL requested in this HTTP request, for instance:
 
 * `"/"` - the main page
 * `"/favicon.ico"` - the web page's icon
+
+```
+require("http").createServer(function (req, res) {
+  // for a request to http://<device ip>/led?on=1, req.url is "/led?on=1"
+  var u = url.parse(req.url, true);
+  if (u.pathname == "/led") {
+    print("LED", u.query.on); // prints "LED 1"
+    res.end("OK");
+  } else {
+    res.writeHead(404);
+    res.end("Not found");
+  }
+}).listen(80);
+```
 *//*Documentation only*/
 
 /*JSON{
@@ -243,6 +268,12 @@ The headers received along with the HTTP response
     "return" : ["JsVar", "The status code as a String" ]
 }
 The HTTP response's status code - usually `"200"` if all went well
+
+```
+require("http").get("http://www.espruino.com/does-not-exist", function(res) {
+  print(res.statusCode); // prints "404"
+});
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -324,6 +355,14 @@ Create an HTTP Server
 When a request to the server is made, the callback is called. In the callback
 you can use the methods on the response (`httpSRs`) to send data. You can also
 add `request.on('data',function() { ... })` to listen for POSTed data
+
+```
+require("http").createServer(function (req, res) {
+  res.writeHead(200, {"Content-Type": "text/plain"});
+  res.end("Hello World");
+}).listen(8080);
+// visiting http://<device ip>:8080 shows "Hello World"
+```
 */
 
 JsVar *jswrap_http_createServer(JsVar *callback) {
@@ -556,6 +595,14 @@ Set a value to send in the header of this HTTP response. This updates the
 
 Any headers supplied to `writeHead` will overwrite any headers with the same
 name.
+
+```
+require("http").createServer(function (req, res) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.end(JSON.stringify({temperature:E.getTemperature()}));
+}).listen(80);
+```
 */
 void jswrap_httpSRs_setHeader(JsVar *parent, JsVar *name, JsVar *value) {
   serverResponseSetHeader(parent, name, value);
