@@ -545,12 +545,19 @@ JsVarFloat jswrap_math_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
     ["x","float","A floating point value to wrap"],
     ["max","float","The largest the value should be"]
   ],
-  "return" : ["float","The value of x, wrapped so as not to be below min or above max."]
+  "return" : ["float","The value of x, wrapped so as not to be below 0 or above max."]
 }
 DEPRECATED - This is not part of standard JavaScript libraries
 
 Wrap a number around if it is less than 0 or greater than or equal to max. For
-instance you might do: ```Math.wrap(angleInDegrees, 360)```
+instance you might do: `Math.wrap(angleInDegrees, 360)`
+
+```
+Math.wrap(1, 5); // returns 1
+Math.wrap(7.5, 5); // returns 2.5
+Math.wrap(-5.5, 5); // returns 4.5
+Math.wrap(1, 0.3); // returns 0.1
+```
 */
 
 /*JSON{

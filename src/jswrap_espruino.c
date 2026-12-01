@@ -1827,17 +1827,17 @@ property names (including internal Espruino names) and their sizes is returned.
 If `depth>1` there is also a `more` field that inspects the objects' children's
 children.
 
-For instance `E.getSizeOf(function(a,b) { })` returns `5`.
+For instance `E.getSizeOf(function(a,b) { return a+b; })` returns `5`.
 
-But `E.getSizeOf(function(a,b) { }, 1)` returns:
+But `E.getSizeOf(function(a,b) { return a+b; }, 1)` returns:
 
 ```
  [
   {
-    "name": "a",
+    "name": "\xFFa",
     "size": 1 },
   {
-    "name": "b",
+    "name": "\xFFb",
     "size": 1 },
   {
     "name": "\xFFcod",
@@ -1941,7 +1941,7 @@ var b = new Uint8Array(8);
 E.mapInPlace(a, b, undefined); // straight through
 // b = [0x12,0x34,0x56,0x78,0,0,0,0]
 E.mapInPlace(a, b, (value,index)=>index); // write the index in the first 4 (because a.length==4)
-// b = [0,1,2,3,4,0,0,0]
+// b = [0,1,2,3,0,0,0,0]
 E.mapInPlace(a, b, undefined, 4); // 4 bits from 8 bit input -> 2x as many outputs, msb-first
 // b = [1, 2, 3, 4, 5, 6, 7, 8]
  E.mapInPlace(a, b, undefined, -4); // 4 bits from 8 bit input -> 2x as many outputs, lsb-first
