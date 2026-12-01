@@ -2899,12 +2899,16 @@ For instance:
 
 ```
 let unicodeRemap = {
-  0x20ac:"\u0080", // Euro symbol
-  0x2026:"\u0085", // Ellipsis
+  0x20ac:"\x80", // Euro symbol
+  0x2026:"\x85", // Ellipsis
 };
-E.decodeUTF8("UTF-8 Euro: \u00e2\u0082\u00ac", unicodeRemap, '[?]') == "UTF-8 Euro: \u0080"
+E.decodeUTF8("UTF-8 Euro: \xe2\x82\xac", unicodeRemap, '[?]') == "UTF-8 Euro: \u0080"
 ```
 
+**Note:** On builds with unicode support,  `"\u0080"` is stored as a UTF8 string containing `"\xC2\x80"`,
+even if Espruino renders it as `"\u0080"`. Without Unicode support, only the bottom 8 bits of `"\u0080"`
+are stored and it becomes a normal string `"\x80"`. To ensure your string is stored and manipulated
+as an 8 bit String regardless of your Espruino build, escape 8 bit characters with `"\x.."` not `"\u00.."`.
  */
 JsVar *jswrap_espruino_decodeUTF8(JsVar *str, JsVar *lookup, JsVar *replaceFn) {
   if (!jsvIsString(str)) {
