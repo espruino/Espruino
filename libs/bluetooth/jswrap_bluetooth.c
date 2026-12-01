@@ -4417,7 +4417,7 @@ JsVar *jswrap_BluetoothDevice_gatt(JsVar *parent) {
     "generate" : false,
     "return" : ["bool", "The last received RSSI (signal strength) for this device" ]
 }
-This is set whenever the RSSI of the connection is changed. `BluetoothGATTServer.on("rssi", ...)` is also emitted.
+This is set whenever the RSSI of the connection is changed. `BluetoothRemoteGATTServer.on("rssi", ...)` is also emitted.
 
 **This is not part of the Web Bluetooth Specification.** It has been added
 specifically for Espruino.
@@ -4436,7 +4436,7 @@ NRF.requestDevice({ filters: [{ namePrefix: "Puck.js" }] }).then(function(d) {
 /*Documentation only*/
 /*JSON{
     "type" : "event",
-    "class" : "BluetoothGATTServer",
+    "class" : "BluetoothRemoteGATTServer",
     "name" : "rssi",
     "params" : [
       ["rssi","int","The current RSSI value for this connection"]
