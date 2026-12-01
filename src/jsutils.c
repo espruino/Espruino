@@ -743,6 +743,7 @@ JsVarFloat wrapAround(JsVarFloat val, JsVarFloat size) {
   if (size<0.0) return 0.0;
   val = val / size;
   val = val - (int)val;
+  if (val<0.0) val+=1.0;
   return val * size;
 }
 
