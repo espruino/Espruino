@@ -383,6 +383,12 @@ JsVar *jswrap_espruino_nativeCall(JsVarInt addr, JsVar *signature, JsVar *data) 
   "return" : ["float","The value of x, clipped so as not to be below min or above max."]
 }
 Clip a number to be between min and max (inclusive)
+
+```
+E.clip(5, 0, 3) // returns 3
+E.clip(-1, 0, 3) // returns 0
+E.clip(1.5, 0, 3) // returns 1.5
+```
  */
 JsVarFloat jswrap_espruino_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   if (x<min) x=min;
@@ -404,6 +410,12 @@ JsVarFloat jswrap_espruino_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   "typescript" : "sum(arr: string | number[] | ArrayBuffer): number;"
 }
 Sum the contents of the given Array, String or ArrayBuffer and return the result
+
+```
+E.sum([1,2,3]) // returns 6
+E.sum(new Uint8Array([10,20,30])) // returns 60
+E.sum("AB") // returns 131 (65+66)
+```
  */
 JsVarFloat jswrap_espruino_sum(JsVar *arr) {
   if (!(jsvIsString(arr) || jsvIsArray(arr) || jsvIsArrayBuffer(arr))) {
@@ -479,6 +491,13 @@ JsVarFloat jswrap_espruino_variance(JsVar *arr, JsVarFloat mean) {
 }
 Convolve arr1 with arr2. This is equivalent to `v=0;for (i in arr1) v+=arr1[i] *
 arr2[(i+offset) % arr2.length]`
+
+```
+var a = new Int8Array([1,2,3,4]);
+var b = new Int8Array([1,1,0,0]);
+E.convolve(a, b, 0) // returns 3  (1*1 + 2*1)
+E.convolve(a, b, 1) // returns 5  (2*1 + 3*1)
+```
  */
 JsVarFloat jswrap_espruino_convolve(JsVar *arr1, JsVar *arr2, int offset) {
   if (!(jsvIsIterable(arr1)) ||
@@ -626,6 +645,16 @@ maximum size of FFT possible to around 1024 items on most platforms.
 **Note:** on the Original Espruino board, FFTs are performed in 64bit arithmetic
 as there isn't space to include the 32 bit maths routines (2x more RAM is
 required).
+
+```
+// 8 samples of a square wave with period 2
+var re = new Float32Array([1,0,1,0,1,0,1,0]);
+var im = new Float32Array(8);
+E.FFT(re, im);
+// re is now [0.5,0,0,0,0.5,0,0,0] - DC and the 4th bin
+re[0] // returns 0.5
+re[4] // returns 0.5
+```
  */
 void _jswrap_espruino_FFT_getData(FFTDATATYPE *dst, JsVar *src, size_t length) {
   JsvIterator it;
@@ -884,6 +913,10 @@ it needed.
 
 `'UART_OVERFLOW'` : A UART received data but it was not read in time and was
 lost
+
+```
+E.getErrorFlags() // returns [] if there have been no errors
+```
  */
 JsVar *jswrap_espruino_getErrorFlags() {
   JsErrorFlags flags = jsErrorFlags;
@@ -1001,6 +1034,11 @@ copy - so it is very fast and memory efficient.
 
 Note that this is an ArrayBuffer, not a Uint8Array. To get one of those, do:
 `new Uint8Array(E.toArrayBuffer('....'))`.
+
+```
+var b = E.toArrayBuffer("Hello");
+new Uint8Array(b) // returns new Uint8Array([72,101,108,108,111])
+```
  */
 JsVar *jswrap_espruino_toArrayBuffer(JsVar *str) {
   if (!jsvIsString(str)) return 0;
@@ -1120,6 +1158,10 @@ Returns a Flat `String` representing the data in the arguments, or `undefined` i
 
 This provides the same behaviour that `E.toString` had in Espruino before 2v18 - see `E.toString` for
 more information.
+
+```
+E.toFlatString("Hi", [33,33], {data:"x", count:2}) // returns "Hi!!xx"
+```
  */
 JsVar *jswrap_espruino_toFlatString(JsVar *args) {
   return jswrap_espruino_toStringX(args, true);
@@ -1319,6 +1361,12 @@ security implications if you don't trust the source of the string).
 
 On the desktop [JSON5 parsers](https://github.com/json5/json5) will parse the
 strings produced by `E.toJS` without trouble.
+
+```
+E.toJS({a:1, b:"Hi", c:[1,2]}) // returns '{a:1,b:"Hi",c:[1,2]}'
+JSON.stringify({a:1, b:"Hi", c:[1,2]}) // returns '{"a":1,"b":"Hi","c":[1,2]}'
+E.toJS({f:function(a) { return a+1; }}) // returns '{f:function (a) {return a+1;}}'
+```
  */
 JsVar *jswrap_espruino_toJS(JsVar *v) {
   JSONFlags flags = JSON_DROP_QUOTES|JSON_NO_UNDEFINED|JSON_ARRAYBUFFER_AS_ARRAY|JSON_ALLOW_TOJSON;
@@ -1571,6 +1619,11 @@ For example, `E.reverseByte(0b10010000) == 0b00001001`.
 
 Note that you can reverse all the bytes in an array with: `arr =
 arr.map(E.reverseByte)`
+
+```
+E.reverseByte(1) // returns 128
+E.reverseByte(0b11110000) // returns 0b00001111
+```
  */
 int jswrap_espruino_reverseByte(int v) {
   unsigned int b = v&0xFF;
@@ -1990,6 +2043,13 @@ void jswrap_espruino_mapInPlace(JsVar *from, JsVar *to, JsVar *map, JsVarInt bit
   ]
 }
 Search in an Object, Array, or Function
+
+```
+var o = {Hello:1, World:2};
+E.lookupNoCase(o, "hello") // returns 1
+E.lookupNoCase(o, "WORLD") // returns 2
+E.lookupNoCase(o, "foo") // returns undefined
+```
  */
 JsVar *jswrap_espruino_lookupNoCase(JsVar *haystack, JsVar *needle, bool returnKey) {
   if (!jsvHasChildren(haystack)) return 0;
@@ -2038,6 +2098,13 @@ JsVar *jswrap_e_dumpStr() {
   ]
 }
 Set the seed for the random number generator used by `Math.random()`.
+
+```
+E.srand(1234);
+var a = Math.random();
+E.srand(1234);
+Math.random()==a // returns true
+```
  */
 
 /*JSON{
@@ -2066,6 +2133,11 @@ try and make a relatively random value from the noise in the signal.
 }
 Perform a standard 32 bit CRC (Cyclic redundancy check) on the supplied data
 (one byte at a time) and return the result as an unsigned integer.
+
+```
+E.CRC32("Hello") // returns 4157704578
+E.CRC32([1,2,3]).toString(16) // returns "55bc801d"
+```
  */
 JsVar *jswrap_espruino_CRC32(JsVar *data) {
   if (!jsvIsIterable(data)) return 0; // fix assert(0) if called with nothing in debug build
@@ -2107,11 +2179,17 @@ integer if `asArray==false` or an array if `asArray==true`).
 
 This replaces `Graphics.setColorHSB` and `Graphics.setBgColorHSB`. On devices
 with 24 bit colour it can be used as: `Graphics.setColor(E.HSBtoRGB(h, s, b))`,
-or on devices with 26 bit colour use `Graphics.setColor(E.HSBtoRGB(h, s, b, 16))`
+or on devices with 16 bit colour use `Graphics.setColor(E.HSBtoRGB(h, s, b, 16))`
 
 You can quickly set RGB items in an Array or Typed Array using
 `array.set(E.HSBtoRGB(h, s, b, true), offset)`, which can be useful with arrays
 used with `require("neopixel").write`.
+
+```
+E.HSBtoRGB(0, 1, 1).toString(16) // returns "ff" (red, as 0xBBGGRR)
+E.HSBtoRGB(1/3, 1, 1, true) // returns [0,255,0] (green)
+E.HSBtoRGB(0, 1, 1, 16).toString(16) // returns "f800" (red, as RGB565)
+```
  */
 int jswrap_espruino_HSBtoRGB_int(JsVarFloat hue, JsVarFloat sat, JsVarFloat bri) {
   int   r, g, b, hi, bi, x, y, z;
@@ -2238,6 +2316,14 @@ Time can be set with `setTime`.
 calling `E.setTimeZone()` will remove them and move back to using a static
 timezone that doesn't change based on the time of year.
 
+```
+var d = new Date("2025-01-15T13:45:30Z");
+E.setTimeZone(1);
+d.getHours() // returns 14
+d.toString() // returns "Wed Jan 15 2025 14:45:30 GMT+0100"
+E.setTimeZone(-5);
+d.getHours() // returns 8
+```
 */
 void jswrap_espruino_setTimeZone(JsVarFloat zone) {
 #ifndef ESPR_NO_DAYLIGHT_SAVING

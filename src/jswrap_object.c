@@ -118,6 +118,13 @@ JsVar *jswrap_object_valueOf(JsVar *parent) {
   "return_object" : "string"
 }
 Convert the Object to a string
+
+```
+(255).toString(16) // returns "ff"
+(5).toString(2) // returns "101"
+[1,2,3].toString() // returns "1,2,3"
+({a:1}).toString() // returns "[object Object]"
+```
  */
 JsVar *jswrap_object_toString(JsVar *parent, JsVar *arg0) {
   if (jsvIsInt(arg0) && jsvIsNumeric(parent)) {
@@ -168,6 +175,10 @@ JsVar *jswrap_object_clone(JsVar *parent) {
   "return_object" : "Array<any>"
 }
 Return all enumerable keys of the given object
+
+```
+Object.keys({a:1, b:2}) // returns ["a","b"]
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -182,6 +193,10 @@ Return all enumerable keys of the given object
 }
 Returns an array of all properties (enumerable or not) found directly on a given
 object.
+
+```
+Object.getOwnPropertyNames([5,6]) // returns ["0","1","length"]
+```
 */
 
 static void _jswrap_object_keys_or_property_names_iterator(
@@ -325,6 +340,10 @@ JsVar *jswrap_object_keys_or_property_names(
   "return_object" : "Array<any>"
 }
 Return all enumerable values of the given object
+
+```
+Object.values({a:1, b:2}) // returns [1,2]
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -339,6 +358,10 @@ Return all enumerable values of the given object
   "return_object" : "Array<[string, any]>"
 }
 Return all enumerable keys and values of the given object
+
+```
+Object.entries({a:1, b:2}) // returns [["a",1],["b",2]]
+```
  */
 void _jswrap_object_values_cb(void *data, JsVar *name) {
   JsVar **cbData = (JsVar**)data;
@@ -381,6 +404,10 @@ JsVar *jswrap_object_values_or_entries(JsVar *object, bool returnEntries) {
   "return" : ["JsVar","An object containing all the specified pairs"]
 }
 Transforms an array of key-value pairs into an object
+
+```
+Object.fromEntries([["a",1], ["b",2]]) // returns {a:1, b:2}
+```
  */
 JsVar *jswrap_object_fromEntries(JsVar *entries) {
   if (!jsvIsArray(entries)) return 0;
@@ -416,6 +443,13 @@ JsVar *jswrap_object_fromEntries(JsVar *entries) {
 }
 Creates a new object with the specified prototype object and properties.
 properties are currently unsupported.
+
+```
+var animal = { speak : function() { return this.name+" makes a noise"; } };
+var dog = Object.create(animal);
+dog.name = "Rex";
+dog.speak() // returns "Rex makes a noise"
+```
  */
 JsVar *jswrap_object_create(JsVar *proto, JsVar *propertiesObject) {
   if (!jsvIsObject(proto) && !jsvIsNull(proto)) {
@@ -445,6 +479,11 @@ JsVar *jswrap_object_create(JsVar *proto, JsVar *propertiesObject) {
   "return" : ["JsVar","An object with a description of the property. The values of writable/enumerable/configurable may not be entirely correct due to Espruino's implementation."]
 }
 Get information on the given property in the object, or undefined
+
+```
+Object.getOwnPropertyDescriptor({a:1}, "a")
+// returns {writable:true, enumerable:true, configurable:true, value:1}
+```
  */
 JsVar *jswrap_object_getOwnPropertyDescriptor(JsVar *parent, JsVar *name) {
   if (!jswrap_object_hasOwnProperty(parent, name))
@@ -545,6 +584,12 @@ Return true if the object (not its prototype) has the given property.
 
 NOTE: This currently returns false-positives for built-in functions in
 prototypes
+
+```
+var o = {a:1};
+o.hasOwnProperty("a") // returns true
+o.hasOwnProperty("toString") // returns false (it is inherited)
+```
  */
 bool jswrap_object_hasOwnProperty(JsVar *parent, JsVar *name) {
   JsVar *propName = jsvAsArrayIndex(name);
@@ -606,6 +651,11 @@ Add a new property to the Object. 'Desc' is an object with the following fields:
 **Note:** `configurable`, `enumerable` and `writable` are not implemented and
 will be ignored.
 
+```
+var o = {};
+Object.defineProperty(o, "answer", { get : function() { return 42; } });
+o.answer // returns 42
+```
  */
 JsVar *jswrap_object_defineProperty(JsVar *parent, JsVar *propName, JsVar *desc) {
   if (!jsvIsObject(parent) && !jsvIsFunction(parent) && !jsvIsArray(parent)) {
@@ -660,6 +710,12 @@ JsVar *jswrap_object_defineProperty(JsVar *parent, JsVar *propName, JsVar *desc)
 }
 Adds new properties to the Object. See `Object.defineProperty` for more
 information
+
+```
+var o = {};
+Object.defineProperties(o, { a : {value:1}, b : {value:2} });
+o.a + o.b // returns 3
+```
  */
 JsVar *jswrap_object_defineProperties(JsVar *parent, JsVar *props) {
   if (!jsvIsObject(parent)) {
@@ -696,6 +752,12 @@ JsVar *jswrap_object_defineProperties(JsVar *parent, JsVar *props) {
 }
 Get the prototype of the given object - this is like writing `object.__proto__`
 but is the 'proper' ES6 way of doing it
+
+```
+var proto = {};
+var o = Object.create(proto);
+Object.getPrototypeOf(o)===proto // returns true
+```
  */
 JsVar *jswrap_object_getPrototypeOf(JsVar *object) {
   return jspGetNamedField(object, "__proto__", false);
@@ -714,6 +776,13 @@ JsVar *jswrap_object_getPrototypeOf(JsVar *object) {
 }
 Set the prototype of the given object - this is like writing `object.__proto__ =
 prototype` but is the 'proper' ES6 way of doing it
+
+```
+var animal = { speak : function() { return this.name+" makes a noise"; } };
+var o = { name : "Rex" };
+Object.setPrototypeOf(o, animal);
+o.speak() // returns "Rex makes a noise"
+```
  */
 JsVar *jswrap_object_setPrototypeOf(JsVar *object, JsVar *proto) {
   JsVar *v = (jsvIsFunction(object)||jsvIsObject(object)) ? jsvFindOrAddChildFromString(object, "__proto__") : 0;
@@ -740,6 +809,10 @@ Appends all keys and values in any subsequent objects to the first object
 
 **Note:** Unlike the standard ES6 `Object.assign`, this will throw an exception
 if given raw strings, bools or numbers rather than objects.
+
+```
+Object.assign({a:1}, {b:2}, {a:3}) // returns {a:3, b:2}
+```
  */
 JsVar *jswrap_object_assign(JsVar *args) {
   JsVar *result = 0;
@@ -784,6 +857,11 @@ JsVar *jswrap_object_assign(JsVar *args) {
   ]
 }
 Creates a boolean
+
+```
+Boolean(0) // returns false
+Boolean("Hello") // returns true
+```
  */
 bool jswrap_boolean_constructor(JsVar *value) {
   return jsvGetBool(value);
@@ -868,6 +946,12 @@ then you can call `E.stopEventPropagation()` in that handler.
 Register an event listener for this object, for instance `Serial1.addListener('data', function(d) {...})`.
 
 An alias for `Object.on`
+
+```
+var o = {};
+o.addListener("data", function(d) { print("Got", d); });
+o.emit("data", 42); // prints "Got 42"
+```
 */
 #ifndef ESPR_EMBED
 void jswrap_object_on_X(JsVar *parent, JsVar *event, JsVar *listener, bool addFirst) {
@@ -934,6 +1018,13 @@ void jswrap_object_on(JsVar *parent, JsVar *event, JsVar *listener) {
 Register an event listener for this object, for instance `Serial1.addListener('data', function(d) {...})`.
 
 An alias for `Object.on`
+
+```
+var o = {};
+o.on("data", function(d) { print("Second"); });
+o.prependListener("data", function(d) { print("First"); });
+o.emit("data"); // prints "First" then "Second"
+```
 */
 void jswrap_object_prependListener(JsVar *parent, JsVar *event, JsVar *listener) {
   jswrap_object_on_X(parent, event, listener, true/*addFirst*/);
@@ -957,6 +1048,17 @@ Call any event listeners that were added to this object with `Object.on`, for
 instance `obj.emit('data', 'Foo')`.
 
 For more information see `Object.on`
+
+```
+var o = {};
+o.on("data", function(d) { print("Got", d); });
+o.emit("data", 42);
+print("After emit");
+// prints "After emit" then "Got 42"
+```
+
+**Note:** Event listeners are called asynchronously (after the currently
+executing code has finished), not from within `emit` itself.
  */
 #ifndef ESPR_EMBED
 void jswrap_object_emit(JsVar *parent, JsVar *event, JsVar *argArray) {
@@ -1126,6 +1228,13 @@ void jswrap_object_removeAllListeners_cstr(JsVar *parent, const char *event) {
 This replaces the function with the one in the argument - while keeping the old
 function's scope. This allows inner functions to be edited, and is used when
 edit() is called on an inner function.
+
+```
+function hello() { return "Hello"; }
+var fn = hello;
+hello.replaceWith(function() { return "Hi"; });
+fn() // returns "Hi" - all references to the function are updated
+```
  */
 void jswrap_function_replaceWith(JsVar *oldFunc, JsVar *newFunc) {
   if ((!jsvIsFunction(oldFunc)) || (!jsvIsFunction(newFunc))) {
@@ -1204,6 +1313,11 @@ void jswrap_function_replaceWith(JsVar *oldFunc, JsVar *newFunc) {
   "return" : ["JsVar","The return value of executing this function"]
 }
 This executes the function with the supplied 'this' argument and parameters
+
+```
+function greet(greeting) { return greeting+" "+this.name; }
+greet.call({name:"Bob"}, "Hello") // returns "Hello Bob"
+```
  */
 // ... it just so happens that the way JsVarArray is parsed means that apply and call can be exactly the same function!
 
@@ -1223,6 +1337,12 @@ This executes the function with the supplied 'this' argument and parameters
   ]
 }
 This executes the function with the supplied 'this' argument and parameters
+
+```
+function add(a, b) { return this.x + a + b; }
+add.apply({x:1}, [2, 3]) // returns 6
+Math.max.apply(null, [1,5,3]) // returns 5
+```
  */
 JsVar *jswrap_function_apply_or_call(JsVar *parent, JsVar *thisArg, JsVar *argsArray) {
   unsigned int i;
@@ -1275,6 +1395,12 @@ JsVar *jswrap_function_apply_or_call(JsVar *parent, JsVar *thisArg, JsVar *argsA
   "return" : ["JsVar","The 'bound' function"]
 }
 This executes the function with the supplied 'this' argument and parameters
+
+```
+function add(a, b) { return this.x + a + b; }
+var addTen = add.bind({x:10}, 1);
+addTen(2) // returns 13
+```
  */
 JsVar *jswrap_function_bind(JsVar *parent, JsVar *thisArg, JsVar *argsArray) {
   if (!jsvIsFunction(parent)) {

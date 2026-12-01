@@ -90,6 +90,12 @@ void jstRunInterruptingJS() {
   "return_object" : "Array"
 }
 See `require("timer").get` for details of the fields in each timer.
+
+```
+var timer = require("timer");
+var id = timer.add({type:"EXEC", fn:function(){}, time:10000});
+timer.list()[id].type // returns "EXEC"
+```
 */
 JsVar *jswrap_timer_list() {
   JsVar *arr = jsvNewEmptyArray();
@@ -346,6 +352,12 @@ int jswrap_timer_add(JsVar *timer) {
   ],
   "return" : ["bool","`true` on success or `false` if there was no timer with that ID"]
 }
+```
+var timer = require("timer");
+var id = timer.add({type:"EXEC", fn:function(){}, time:10000});
+timer.remove(id) // returns true
+timer.remove(id) // returns false - already removed
+```
 */
 bool jswrap_timer_remove(int id) {
   return utilTimerRemoveTask(id);

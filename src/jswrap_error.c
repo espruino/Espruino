@@ -80,6 +80,15 @@ JsVar *_jswrap_error_constructor(JsVar *msg, char *type) {
   "typescript" : "new(message?: string): Error;"
 }
 Creates an Error object
+
+```
+try {
+  throw new Error("Oops");
+} catch (e) {
+  e.message // returns "Oops"
+  e.toString() // returns "Error: Oops"
+}
+```
  */
 JsVar *jswrap_error_constructor(JsVar *msg) {
   return _jswrap_error_constructor(msg, "Error");

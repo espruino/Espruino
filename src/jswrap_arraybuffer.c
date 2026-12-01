@@ -235,6 +235,14 @@ Arrays of this type include all the methods from
   "typescript" : "new(byteLength: number): ArrayBuffer;"
 }
 Create an Array Buffer object
+
+```
+var buf = new ArrayBuffer(4);
+var bytes = new Uint8Array(buf);
+var words = new Uint16Array(buf); // both views share the same memory
+words[0] = 0x1234;
+bytes // returns new Uint8Array([0x34,0x12,0,0])
+```
  */
 JsVar *jswrap_arraybuffer_constructor(JsVarInt byteLength) {
   if (byteLength < 0) {
@@ -268,6 +276,10 @@ JsVar *jswrap_arraybuffer_constructor(JsVarInt byteLength) {
   "return" : ["int","The Length in bytes"]
 }
 The length, in bytes, of the `ArrayBuffer`
+
+```
+new ArrayBuffer(8).byteLength // returns 8
+```
  */
 
 
@@ -301,6 +313,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Uint8Array(3) // returns new Uint8Array([0,0,0])
+new Uint8Array([1,2,300]) // returns new Uint8Array([1,2,44]) - values wrap
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -327,6 +344,10 @@ rather than referenced.
 
 Clamped arrays clamp their values to the allowed range, rather than 'wrapping'.
 e.g. after `a[0]=12345;`, `a[0]==255`.
+
+```
+new Uint8ClampedArray([-5,100,300]) // returns new Uint8ClampedArray([0,100,255])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -350,6 +371,10 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Int8Array([127,128,-1]) // returns new Int8Array([127,-128,-1])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -420,6 +445,12 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+var a = new Uint24Array([0xFFFFFF, 0x1000000]);
+a // returns new Uint24Array([16777215,0])
+a.byteLength // returns 6
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -535,7 +566,7 @@ JsVar *jswrap_typedarray_constructor(JsVarDataArrayBufferViewType type, JsVar *a
     copyData = true; // so later on we'll populate this
   } // else what?
   if (!arrayBuffer) {
-    jsExceptionHere(JSET_ERROR, "Unsupported first argument of type %t", arr);
+    jsExceptionExpecting(JSET_TYPEERROR, "Array or Number", arr);
     return 0;
   }
   if (length==0) {
@@ -582,6 +613,11 @@ JsVar *jswrap_typedarray_constructor(JsVarDataArrayBufferViewType type, JsVar *a
   "typescript" : "readonly buffer: T;"
 }
 The buffer this view references
+
+```
+var a = new Uint16Array([0x1234]);
+new Uint8Array(a.buffer) // returns new Uint8Array([0x34,0x12])
+```
  */
 /*JSON{
   "type" : "property",
@@ -592,6 +628,10 @@ The buffer this view references
   "typescript" : "readonly byteLength: number;"
 }
 The length, in bytes, of the `ArrayBufferView`
+
+```
+new Uint16Array(3).byteLength // returns 6
+```
  */
 /*JSON{
   "type" : "property",
@@ -603,6 +643,10 @@ The length, in bytes, of the `ArrayBufferView`
 }
 The offset, in bytes, to the first byte of the view within the backing
 `ArrayBuffer`
+
+```
+new Uint8Array([1,2,3,4]).subarray(1).byteOffset // returns 1
+```
  */
 
 /*JSON{
@@ -617,6 +661,13 @@ The offset, in bytes, to the first byte of the view within the backing
   "typescript" : "set(arr: ArrayLike<number>, offset: number): void"
 }
 Copy the contents of `array` into this one, mapping `this[x+offset]=array[x];`
+
+```
+var a = new Uint8Array(6);
+a.set([1,2,3]);
+a.set([9,9], 4);
+a // returns new Uint8Array([1,2,3,0,9,9])
+```
  */
 void jswrap_arraybufferview_set(JsVar *parent, JsVar *arr, int offset) {
   if (!(jsvIsString(arr) || jsvIsArray(arr) || jsvIsArrayBuffer(arr))) {
@@ -753,6 +804,14 @@ JsVar *jswrap_arraybufferview_map(JsVar *parent, JsVar *funcVar, JsVar *thisVar)
 }
 Returns a smaller part of this array which references the same data (it doesn't
 copy it).
+
+```
+var a = new Uint8Array([1,2,3,4,5]);
+var s = a.subarray(1,3);
+s // returns new Uint8Array([2,3])
+s[0] = 99; // subarray shares memory with the original array
+a // returns new Uint8Array([1,99,3,4,5])
+```
  */
 JsVar *jswrap_arraybufferview_subarray(JsVar *parent, JsVarInt begin, JsVar *endVar) {
   if (!jsvIsArrayBuffer(parent)) {
@@ -803,6 +862,10 @@ JsVar *jswrap_arraybufferview_subarray(JsVar *parent, JsVarInt begin, JsVar *end
   "typescript" : "indexOf(value: number, startIndex?: number): number;"
 }
 Return the index of the value in the array, or `-1`
+
+```
+new Uint8Array([5,3,8]).indexOf(8) // returns 2
+```
  */
 JsVar *jswrap_arraybufferview_indexOf(JsVar *array, JsVar *valueVar, JsVarInt startIdx) {
 #ifndef SAVE_ON_FLASH
@@ -840,6 +903,10 @@ JsVar *jswrap_arraybufferview_indexOf(JsVar *array, JsVar *valueVar, JsVarInt st
   "typescript" : "includes(value: number, startIndex?: number): boolean;"
 }
 Return `true` if the array includes the value, `false` otherwise
+
+```
+new Uint8Array([5,3,8]).includes(3) // returns true
+```
  */
 /*JSON{
   "type" : "method",
@@ -869,6 +936,11 @@ between them. e.g. ```[1,2,3].join(' ')=='1 2 3'```
   "typescript" : "sort(compareFn?: (a: number, b: number) => number): this;"
 }
 Do an in-place quicksort of the array
+
+```
+new Uint8Array([5,3,10,1]).sort() // returns new Uint8Array([1,3,5,10])
+new Int16Array([5,-3,10]).sort((a,b)=>b-a) // returns new Int16Array([10,5,-3])
+```
  */
 static JsVarFloat _jswrap_arraybufferview_sort_float(JsVarFloat a, JsVarFloat b) {
   return a-b;
@@ -923,6 +995,10 @@ Executes a provided function once per array element.
 Execute `previousValue=initialValue` and then `previousValue =
 callback(previousValue, currentValue, index, array)` for each element in the
 array, and finally return previousValue.
+
+```
+new Uint8Array([1,2,3]).reduce((a,b)=>a+b, 0) // returns 6
+```
  */
 /*JSON{
   "type" : "method",
@@ -940,6 +1016,11 @@ array, and finally return previousValue.
   "typescript" : "fill(value: number, start?: number, end?: number): T;"
 }
 Fill this array with the given value, for every index `>= start` and `< end`
+
+```
+new Uint8Array(4).fill(7) // returns new Uint8Array([7,7,7,7])
+new Uint8Array(4).fill(7,1,3) // returns new Uint8Array([0,7,7,0])
+```
  */
 /*JSON{
   "type" : "method",
@@ -956,6 +1037,12 @@ Fill this array with the given value, for every index `>= start` and `< end`
 }
 Return an array which contains only those elements for which the callback
 function returns 'true'
+
+```
+new Uint8Array([5,3,8,1]).filter(x=>x>3) // returns [5,8]
+```
+
+**Note:** This currently returns a normal `Array`, not an `ArrayBufferView`
  */
 /*JSON{
   "type" : "method",
@@ -971,6 +1058,10 @@ function returns 'true'
 }
 Return the array element where `function` returns `true`, or `undefined` if it
 doesn't returns `true` for any element.
+
+```
+new Uint8Array([5,3,8,1]).find(x=>x<4) // returns 3
+```
  */
 /*JSON{
   "type" : "method",
@@ -986,6 +1077,10 @@ doesn't returns `true` for any element.
 }
 Return the array element's index where `function` returns `true`, or `-1` if it
 doesn't returns `true` for any element.
+
+```
+new Uint8Array([5,3,8,1]).findIndex(x=>x<4) // returns 1
+```
  */
 /*JSON{
   "type" : "method",
@@ -998,6 +1093,10 @@ doesn't returns `true` for any element.
   "typescript" : "reverse(): T"
 }
 Reverse the contents of this `ArrayBufferView` in-place
+
+```
+new Uint8Array([1,2,3]).reverse() // returns new Uint8Array([3,2,1])
+```
  */
 /*JSON{
   "type" : "method",
@@ -1016,6 +1115,10 @@ Reverse the contents of this `ArrayBufferView` in-place
 Return a copy of a portion of this array (in a new array).
 
  **Note:** This currently returns a normal `Array`, not an `ArrayBuffer`
+
+```
+new Uint8Array([1,2,3,4]).slice(1,3) // returns [2,3]
+```
  */
 
  /*JSON{
@@ -1031,6 +1134,10 @@ Return a copy of a portion of this array (in a new array).
   "typescript" : "some(predicate: (value: T, index: number, array: T[]) => unknown, thisArg?: any): boolean;"
 }
 Return 'true' if the callback returns 'true' for any of the elements in the array
+
+```
+new Uint8Array([1,2,3]).some(x=>x>2) // returns true
+```
 */
 /*JSON{
   "type" : "method",
@@ -1045,4 +1152,8 @@ Return 'true' if the callback returns 'true' for any of the elements in the arra
   "typescript" : "every(predicate: (value: T, index: number, array: T[]) => unknown, thisArg?: any): boolean;"
 }
 Return 'true' if the callback returns 'true' for every element in the array
+
+```
+new Uint8Array([1,2,3]).every(x=>x>2) // returns false
+```
 */

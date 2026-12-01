@@ -38,6 +38,12 @@ This is the built-in JavaScript class for numbers.
   ]
 }
 Creates a number
+
+```
+Number("42") // returns 42
+Number("0x10") // returns 16
+Number("hello") // returns NaN
+```
  */
 JsVar *jswrap_number_constructor(JsVar *args) {
   if (jsvGetArrayLength(args)==0) return jsvNewFromInteger(0);
@@ -103,7 +109,14 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "MIN_VALUE",
   "generate_full" : "DBL_MIN",
   "return" : ["float","Smallest representable value"]
-}*/
+}
+```
+Number.MIN_VALUE // returns 2.2250738585e-308
+```
+
+**Note:** Espruino returns the smallest *normalised* double (C's `DBL_MIN`),
+whereas standard JavaScript returns the smallest denormalised value (`5e-324`)
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -132,6 +145,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "return" : ["JsVar","A string"]
 }
 Format the number as a fixed point number
+
+```
+(3.14159).toFixed(2) // returns "3.14"
+(10).toFixed(1) // returns "10.0"
+```
  */
 JsVar *jswrap_number_toFixed(JsVar *parent, int decimals) {
   if (decimals<0) decimals=0;

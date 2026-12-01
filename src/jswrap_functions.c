@@ -110,6 +110,11 @@ JsVar *jswrap_arguments() {
   "return" : ["JsVar","A Number object"]
 }
 Creates a function
+
+```
+var add = new Function("a", "b", "return a+b;");
+add(1, 2) // returns 3
+```
  */
 JsVar *jswrap_function_constructor(JsVar *args) {
   JsVar *fn = jsvNewWithFlags(JSV_FUNCTION);
@@ -159,6 +164,10 @@ JsVar *jswrap_function_constructor(JsVar *args) {
   "return" : ["JsVar","The result of evaluating the string"]
 }
 Evaluate a string containing JavaScript code
+
+```
+eval("1+2") // returns 3
+```
  */
 JsVar *jswrap_eval(JsVar *v) {
   if (!v) return 0;
@@ -179,6 +188,13 @@ JsVar *jswrap_eval(JsVar *v) {
   "return" : ["JsVar","The integer value of the string (or NaN)"]
 }
 Convert a string representing a number into an integer
+
+```
+parseInt("42px") // returns 42
+parseInt("ff", 16) // returns 255
+parseInt("0x1F") // returns 31
+parseInt("hello") // returns NaN
+```
  */
 JsVar *jswrap_parseInt(JsVar *v, JsVar *radixVar) {
   int radix = 0;
@@ -224,6 +240,11 @@ JsVar *jswrap_parseInt(JsVar *v, JsVar *radixVar) {
   "return" : ["float","The value of the string"]
 }
 Convert a string representing a number into an float
+
+```
+parseFloat("3.14abc") // returns 3.14
+parseFloat("1e3") // returns 1000
+```
  */
 JsVarFloat jswrap_parseFloat(JsVar *v) {
   char buffer[JS_NUMBER_BUFFER_SIZE];
@@ -253,6 +274,12 @@ JsVarFloat jswrap_parseFloat(JsVar *v) {
 }
 Is the parameter a finite number or not? If needed, the parameter is first
 converted to a number.
+
+```
+isFinite(42) // returns true
+isFinite("42") // returns true
+isFinite(1/0) // returns false
+```
  */
 bool jswrap_isFinite(JsVar *v) {
   JsVarFloat f = jsvGetFloat(v);
@@ -269,6 +296,12 @@ bool jswrap_isFinite(JsVar *v) {
   "return" : ["bool","True is the value is NaN, false if not."]
 }
 Whether the x is NaN (Not a Number) or not
+
+```
+isNaN("hello") // returns true
+isNaN("42") // returns false
+isNaN(NaN) // returns true
+```
  */
 bool jswrap_isNaN(JsVar *v) {
   if (jsvIsUndefined(v) ||
@@ -323,6 +356,10 @@ NO_INLINE static int jswrap_atob_decode(int c) {
   "return" : ["JsVar","A base64 encoded string"]
 }
 Encode the supplied string (or array) into a base64 string
+
+```
+btoa("Hello") // returns "SGVsbG8="
+```
  */
 JsVar *jswrap_btoa(JsVar *binaryData) {
   if (!jsvIsIterable(binaryData)) {
@@ -381,6 +418,10 @@ JsVar *jswrap_btoa(JsVar *binaryData) {
   "return" : ["JsVar","A string containing the decoded data"]
 }
 Decode the supplied base64 string into a normal string
+
+```
+atob("SGVsbG8=") // returns "Hello"
+```
  */
 JsVar *jswrap_atob(JsVar *base64Data) {
   if (!jsvIsString(base64Data)) {
@@ -450,6 +491,10 @@ JsVar *jswrap_atob(JsVar *base64Data) {
 }
 Convert a string with any character not alphanumeric or `- _ . ! ~ * ' ( )`
 converted to the form `%XY` where `XY` is its hexadecimal representation
+
+```
+encodeURIComponent("a b&c=d") // returns "a%20b%26c%3Dd"
+```
  */
 JsVar *jswrap_encodeURIComponent(JsVar *arg) {
   JsVar *v = jsvAsString(arg);
@@ -499,6 +544,10 @@ JsVar *jswrap_encodeURIComponent(JsVar *arg) {
 }
 Convert any groups of characters of the form '%ZZ', into characters with hex
 code '0xZZ'
+
+```
+decodeURIComponent("a%20b%26c") // returns "a b&c"
+```
  */
 JsVar *jswrap_decodeURIComponent(JsVar *arg) {
   JsVar *v = jsvAsString(arg);
@@ -578,6 +627,10 @@ Print the supplied string(s) to the console
  **you are not running a terminal app** then when you print data Espruino may
  pause execution and wait until the computer requests the data it is trying to
  print.
+
+```
+print("Hello", 42, [1,2]); // prints "Hello 42 [ 1, 2 ]"
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -594,6 +647,10 @@ Print the supplied string(s) to the console
  **you are not running a terminal app** then when you print data Espruino may
  pause execution and wait until the computer requests the data it is trying to
  print.
+
+```
+console.log("Hello", 42, {a:1}); // prints 'Hello 42 { "a": 1 }'
+```
  */
 void jswrap_print(JsVar *v) {
   assert(jsvIsArray(v));

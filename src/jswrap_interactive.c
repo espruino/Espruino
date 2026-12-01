@@ -117,6 +117,15 @@ with E.setBootCode" and dumps that too.
 
 **Note:** 'Internal' functions are currently not handled correctly. You will
 need to recreate these in the `onInit` function.
+
+```
+var x = 5;
+function hello(a) { return "Hi "+a; }
+dump();
+// prints:
+// var x = 5;
+// function hello(a) {return "Hi "+a;}
+```
  */
 /*JSON{
   "type" : "function",
@@ -320,6 +329,12 @@ void jswrap_interface_echo(bool echoOn) {
   "return" : ["float",""]
 }
 Return the current system time in Seconds (as a floating point number)
+
+```
+var t = getTime();
+// ... do something ...
+print("Took "+(getTime()-t)+" seconds");
+```
  */
 
 /*JSON{

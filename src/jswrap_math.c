@@ -157,7 +157,11 @@ This is a standard JavaScript class that contains useful Maths routines
     ["x","float","A floating point value"]
   ],
   "return" : ["float","The absolute value of x (eg, ```Math.abs(2)==2```, but also ```Math.abs(-2)==2```)"]
-}*/
+}
+```
+Math.abs(-5) // returns 5
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -239,7 +243,12 @@ double jswrap_math_atan(double x) {
     ["x","float","The X-part of the angle to get the arc tangent of"]
   ],
   "return" : ["float","The arc-tangent of Y/X, between -PI and PI"]
-}*/
+}
+```
+Math.atan2(1, 1) // returns 0.7854 (PI/4)
+Math.atan2(1, 0)*180/Math.PI // returns 90
+```
+*/
 double jswrap_math_atan2(double y, double x) {
 #ifdef SAVE_ON_FLASH_MATH
   if (x>0) return jswrap_math_atan(y/x);
@@ -345,7 +354,12 @@ double jswrap_math_pow(double x, double y) {
     ["y","float","The power x should be raised to"]
   ],
   "return" : ["float","x raised to the power y (x^y)"]
-}*/
+}
+```
+Math.pow(2, 8) // returns 256
+Math.pow(9, 0.5) // returns 3
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -371,6 +385,10 @@ the values produced will be less randomly distributed, and no values above `0x7F
 If `val==undefined` or `val<=0` a **32 bit** random number will be returned as an int (`-2147483648` .. `2147483647`).
 
 **Note:** this is not part of the JS spec, but is included in Espruino as it makes a lot of sense on embedded targets
+
+```
+Math.randInt(6)+1 // returns a random integer from 1 to 6
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -381,7 +399,13 @@ If `val==undefined` or `val<=0` a **32 bit** random number will be returned as a
     ["x","float","The value to round"]
   ],
   "return" : ["JsVar","x, rounded to the nearest integer"]
-}*/
+}
+```
+Math.round(2.4) // returns 2
+Math.round(2.5) // returns 3
+Math.round(-2.5) // returns -2
+```
+*/
 JsVar *jswrap_math_round(double x) {
   if (!isfinite(x) || isNegativeZero(x)) return jsvNewFromFloat(x);
   double r = floor(x);
@@ -425,7 +449,11 @@ JsVar *jswrap_math_round(double x) {
     ["x","float","The value to take the square root of"]
   ],
   "return" : ["float","The square root of x"]
-}*/
+}
+```
+Math.sqrt(16) // returns 4
+```
+*/
 
 double jswrap_math_sqrt(double x) {
   return (x>=0) ? exp(log(x) * 0.5) : NAN;
@@ -440,7 +468,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value to round up"]
   ],
   "return" : ["float","x, rounded upwards to the nearest integer"]
-}*/
+}
+```
+Math.ceil(1.2) // returns 2
+Math.ceil(-1.2) // returns -1
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -450,7 +483,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value to round down"]
   ],
   "return" : ["float","x, rounded downwards to the nearest integer"]
-}*/
+}
+```
+Math.floor(1.8) // returns 1
+Math.floor(-1.2) // returns -2
+```
+*/
 
 /*JSON{
   "type" : "staticmethod",
@@ -526,6 +564,11 @@ instance you might do: ```Math.wrap(angleInDegrees, 360)```
   "return" : ["float","The minimum of the supplied values"]
 }
 Find the minimum of a series of numbers
+
+```
+Math.min(3, 1, 2) // returns 1
+Math.min.apply(null, [3,1,2]) // returns 1
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -538,6 +581,11 @@ Find the minimum of a series of numbers
   "return" : ["float","The maximum of the supplied values"]
 }
 Find the maximum of a series of numbers
+
+```
+Math.max(3, 1, 2) // returns 3
+Math.max.apply(null, [3,1,2]) // returns 3
+```
 */
 JsVarFloat jswrap_math_minmax(JsVar *args, bool isMax) {
   JsVarFloat v = isMax ? -INFINITY : INFINITY;
@@ -565,7 +613,13 @@ JsVarFloat jswrap_math_minmax(JsVar *args, bool isMax) {
     ["x","float","The value to get the sign from"]
   ],
   "return" : ["int","sign on x - -1, 1, or 0"]
-}*/
+}
+```
+Math.sign(-5) // returns -1
+Math.sign(0) // returns 0
+Math.sign(3) // returns 1
+```
+*/
 int jswrap_math_sign(double x)
 {
   if (x == 0 || isNegativeZero(x))

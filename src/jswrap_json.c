@@ -54,6 +54,11 @@ with JSON.parse or eval.
 * The `replacer` argument is ignored
 * Typed arrays like `new Uint8Array(5)` will be dumped as if they were arrays,
   not as if they were objects (since it is more compact)
+
+```
+JSON.stringify({a:1, b:[1,2]}) // returns '{"a":1,"b":[1,2]}'
+JSON.stringify(new Uint8Array([1,2])) // returns '[1,2]'
+```
  */
 JsVar *jswrap_json_stringify(JsVar *v, JsVar *replacer, JsVar *space) {
   NOT_USED(replacer);
@@ -178,6 +183,14 @@ JsVar *jswrap_json_parse_internal(JSONFlags flags) {
   "return" : ["JsVar","The JavaScript object created by parsing the data string"]
 }
 Parse the given JSON string into a JavaScript object
+
+```
+var o = JSON.parse('{"a":1,"b":[1,2]}');
+o.b[1] // returns 2
+```
+
+**Note:** Espruino's `JSON.parse` does not implement the second `reviver`
+argument. It will be silently ignored.
  */
 JsVar *jswrap_json_parse_ext(JsVar *v, JSONFlags flags) {
   JsLex lex;
