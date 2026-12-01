@@ -147,7 +147,12 @@ boards = [ board_esp32 ];
 def get_pins():
   # ESP32-S3 has 45 Physical GPIO pins Numbered 0->21 and 26->48
   # see https://www.espressif.com/sites/default/files/documentation/esp32-s3_technical_reference_manual_en.pdf
-  pins = pinutils.generate_pins(0,48)
+  #pins = pinutils.generate_pins(0,48)
+  pins = pinutils.generate_pins(0,21,"D") + pinutils.generate_pins(27,48,"D");
+  pins = pinutils.fill_gaps_in_pin_list(pins)
+  #for n in range(22, 26):
+  #  pinutils.findpin(pins, "PD"+str(n), True)["port"] = "_NONE"
+  #pins = pinutils.generate_pins(0,21,"D") + pinutils.generate_pins(26,48,"D");
   # TODO: we could delete 22..25 as ESP32-S3 doesn't seem to have those
 
   # I2C added for issue #2589 - all decided by user (not defined in specs)
@@ -170,6 +175,10 @@ def get_pins():
   pinutils.findpin(pins, "PD44", True)["functions"]["USART1_RX"]=0;
   pinutils.findpin(pins, "PD17", True)["functions"]["USART2_TX"]=0;
   pinutils.findpin(pins, "PD18", True)["functions"]["USART2_RX"]=0;
+
+  # ADC1_CH0–CH9 = GPIO1–GPIO10
+  for p in range(0, 8):   # driver currently handles CH0..CH7 only
+    pinutils.findpin(pins, "PD"+str(p+1), True)["functions"]["ADC1_IN"+str(p)]=0;
 
   # everything is non-5v tolerant
   #for pin in pins:
