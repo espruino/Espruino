@@ -147,12 +147,7 @@ boards = [ board_esp32 ];
 def get_pins():
   # ESP32-S3 has 45 Physical GPIO pins Numbered 0->21 and 26->48
   # see https://www.espressif.com/sites/default/files/documentation/esp32-s3_technical_reference_manual_en.pdf
-  #pins = pinutils.generate_pins(0,48)
-  pins = pinutils.generate_pins(0,21,"D") + pinutils.generate_pins(27,48,"D");
-  pins = pinutils.fill_gaps_in_pin_list(pins)
-  #for n in range(22, 26):
-  #  pinutils.findpin(pins, "PD"+str(n), True)["port"] = "_NONE"
-  #pins = pinutils.generate_pins(0,21,"D") + pinutils.generate_pins(26,48,"D");
+  pins = pinutils.generate_pins(0,48)
   # TODO: we could delete 22..25 as ESP32-S3 doesn't seem to have those
 
   # I2C added for issue #2589 - all decided by user (not defined in specs)
