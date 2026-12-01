@@ -57,6 +57,10 @@ reported by `process.memory()`.
   "return" : ["JsVar","An object of the form `{ addr : #, length : #}`, where `addr` is the start address of the page, and `length` is the length of it (in bytes). Returns undefined if no page at address"]
 }
 Returns the start and length of the flash page containing the given address.
+
+```
+require("Flash").getPage(0x08004000) // e.g. returns {addr:0x08004000, length:16384}
+```
  */
 JsVar *jswrap_flash_getPage(int addr) {
   uint32_t pageStart, pageLength;
@@ -84,6 +88,11 @@ anything.
 The memory areas returned are on page boundaries. This means that you can safely
 erase the page containing any address here, and you won't risk deleting part of
 the Espruino firmware.
+
+```
+var free = require("Flash").getFree();
+// e.g. [ { addr: 0x08004000, length: 16384 }, ... ]
+```
 */
 JsVar *jswrap_flash_getFree() {
   JsVar *arr = jshFlashGetFree();
@@ -102,6 +111,14 @@ JsVar *jswrap_flash_getFree() {
   ]
 }
 Erase a page of flash memory
+
+```
+var f = require("Flash");
+var addr = f.getFree()[0].addr; // a page of flash that isn't used
+f.erasePage(addr);
+f.write("Hello World!", addr);
+E.toString(f.read(12, addr)) // returns "Hello World!"
+```
  */
 void jswrap_flash_erasePage(JsVar *addr) {
   if (!jsvIsInt(addr)) {
@@ -128,6 +145,14 @@ In flash memory you may only turn bits that are 1 into bits that are 0. If
 you're writing data into an area that you have already written (so `read`
 doesn't return all `0xFF`) you'll need to call `erasePage` to clear the entire
 page.
+
+```
+var f = require("Flash");
+var addr = f.getFree()[0].addr; // a page of flash that isn't used
+f.erasePage(addr);
+f.write("Hello World!", addr);
+E.toString(f.read(12, addr)) // returns "Hello World!"
+```
  */
 void jswrap_flash_write(JsVar *data, int addr) {
   if (jsvIsUndefined(data)) {
@@ -154,6 +179,14 @@ void jswrap_flash_write(JsVar *data, int addr) {
   "return" : ["JsVar","A Uint8Array of data"]
 }
 Read flash memory from the given address
+
+```
+var f = require("Flash");
+var addr = f.getFree()[0].addr; // a page of flash that isn't used
+f.erasePage(addr);
+f.write("Hello World!", addr);
+E.toString(f.read(12, addr)) // returns "Hello World!"
+```
  */
 JsVar *jswrap_flash_read(int length, int addr) {
   if (length<=0) return 0;

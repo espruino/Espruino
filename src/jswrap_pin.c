@@ -46,6 +46,11 @@ digitalWrite
   "return"   : ["JsVar","A Pin object"]
 }
 Creates a pin from the given argument (or returns undefined if no argument)
+
+```
+Pin("D5") // returns D5
+Pin(5) // returns D5 (on boards where pins are numbered D0, D1, ...)
+```
 */
 JsVar *jswrap_pin_constructor(JsVar *val) {
   Pin pin = jshGetPinFromVar(val);
@@ -70,6 +75,10 @@ Returns the input state of the pin as a boolean.
 
  **Note:** if you didn't call `pinMode` beforehand then this function will also
  reset the pin's state to `"input"`
+
+```
+if (BTN.read()) print("Button pressed");
+```
 */
 bool jswrap_pin_read(JsVar *parent) {
   Pin pin = jshGetPinFromVar(parent);
@@ -87,6 +96,10 @@ Sets the output state of the pin to a 1
 
  **Note:** if you didn't call `pinMode` beforehand then this function will also
  reset the pin's state to `"output"`
+
+```
+LED1.set(); // turn LED1 on
+```
  */
 void jswrap_pin_set(JsVar *parent) {
   Pin pin = jshGetPinFromVar(parent);
@@ -103,6 +116,10 @@ Sets the output state of the pin to a 0
 
  **Note:** if you didn't call `pinMode` beforehand then this function will also
  reset the pin's state to `"output"`
+
+```
+LED1.reset(); // turn LED1 off
+```
  */
 void jswrap_pin_reset(JsVar *parent) {
   Pin pin = jshGetPinFromVar(parent);
@@ -122,6 +139,12 @@ Sets the output state of the pin to the parameter given
 
  **Note:** if you didn't call `pinMode` beforehand then this function will also
  reset the pin's state to `"output"`
+
+```
+LED1.write(1); // on
+LED1.write(false); // off
+LED1.write(BTN.read()); // copy the state of the button to the LED
+```
  */
 void jswrap_pin_write(
     JsVar *parent, //!< The class instance representing the Pin.
@@ -139,6 +162,11 @@ void jswrap_pin_write(
   "return"   : ["JsVar", "The pin mode, as a string"]
 }
 Return the current mode of the given pin. See `pinMode` for more information.
+
+```
+D14.mode("output");
+D14.getMode() // returns "output"
+```
  */
 JsVar *jswrap_pin_getMode(JsVar *parent) {
   return jswrap_io_getPinMode(jshGetPinFromVar(parent));
@@ -155,6 +183,13 @@ JsVar *jswrap_pin_getMode(JsVar *parent) {
 }
 Set the mode of the given pin. See [`pinMode`](#l__global_pinMode) for more
 information on pin modes.
+
+```
+D14.mode("output");
+D25.mode("input_pullup");
+D14.set(); // set D14 high
+print(D25.read());
+```
  */
 void jswrap_pin_mode(JsVar *parent, JsVar *mode) {
   jswrap_io_pinMode(jshGetPinFromVar(parent), mode, false);
@@ -173,6 +208,12 @@ Toggles the state of the pin from off to on, or from on to off.
 
 **Note:** if you didn't call `pinMode` beforehand then this function will also
 reset the pin's state to `"output"`
+
+```
+setInterval(function() {
+  LED1.toggle(); // flash LED1 on and off
+}, 500);
+```
 */
 bool jswrap_pin_toggle(JsVar *parent) {
   Pin pin = jshGetPinFromVar(parent);
@@ -213,6 +254,11 @@ void jswrap_pin_pulse(JsVar *parent, bool value, JsVar *times) {
   "return" : ["float","The analog value of the `Pin` between 0(GND) and 1(VCC)"]
 }
 (Added in 2v20) Get the analogue value of the given pin. See `analogRead` for more information.
+
+```
+var light = A5.analog(); // value between 0 and 1
+print("Voltage is", A5.analog() * E.getAnalogVRef());
+```
  */
 JsVarFloat jswrap_pin_analog(JsVar *parent) {
   return jshPinAnalog(jshGetPinFromVar(parent));

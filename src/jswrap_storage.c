@@ -75,6 +75,11 @@ characters. However in 2v04 and earlier the max length is 8.
 Erase the flash storage area. This will remove all files created with
 `require("Storage").write(...)` as well as any code saved with `save()` or
 `E.setBootCode()`.
+
+```
+require("Storage").eraseAll(); // delete ALL files
+require("Storage").list() // returns []
+```
  */
 void jswrap_storage_eraseAll() {
   jsfEraseAll();
@@ -448,6 +453,13 @@ that memory (e.g. functions that have their code stored in flash) then they may
 become garbled when compaction happens. To avoid this, call `eraseFiles` before
 uploading data that you intend to reference to ensure that uploaded files are
 right at the start of flash and cannot be compacted further.
+
+```
+var s = require("Storage");
+s.getStats().trashBytes // e.g. returns 1024 - space used by deleted files
+s.compact();
+s.getStats().trashBytes // returns 0
+```
  */
 void jswrap_storage_compact(bool showMessage) {
   jsfCompact(showMessage);
@@ -462,6 +474,10 @@ void jswrap_storage_compact(bool showMessage) {
 }
 This writes information about all blocks in flash memory to the console - and is
 only useful for debugging flash storage.
+
+```
+require("Storage").debug(); // print details of every block in Storage
+```
  */
 void jswrap_storage_debug() {
   jsfDebugFiles();
@@ -563,6 +579,11 @@ JsVar *jswrap_storage_getStats(JsVar *checkInternalFlash) {
 }
 Writes a lookup table for files into Bangle.js's storage. This allows any file
 stored up to that point to be accessed quickly.
+
+```
+// Bangle.js: speed up access to all the files currently in Storage
+require("Storage").optimise();
+```
  */
 void jswrap_storage_optimise() {
 #ifdef ESPR_STORAGE_FILENAME_TABLE
@@ -591,6 +612,17 @@ Please see `StorageFile` for more information (and examples).
 
 **Note:** These files write through immediately - they do not need closing.
 
+```
+var f = require("Storage").open("log.csv", "a"); // append
+f.write(getTime()+","+E.getTemperature()+"\n");
+// later...
+var f = require("Storage").open("log.csv", "r");
+var l = f.readLine();
+while (l!==undefined) {
+  print(l);
+  l = f.readLine();
+}
+```
 */
 JsVar *jswrap_storage_open(JsVar *name, JsVar *modeVar) {
   char mode = 0;
@@ -1082,4 +1114,10 @@ void jswrap_storagefile_erase(JsVar *f) {
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this file to a stream (an object with a 'write' method)
+
+```
+require("Storage").open("log.txt","w").write("Hello World\n");
+var f = require("Storage").open("log.txt","r");
+f.pipe(Bluetooth, {complete: function() { print("Done"); }});
+```
 */

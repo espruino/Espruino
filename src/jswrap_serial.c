@@ -47,6 +47,12 @@ Create a software Serial port. This has limited functionality (only low baud
 rates), but it can work on any pins.
 
 Use `Serial.setup` to configure this port.
+
+```
+var s = new Serial(); // software serial
+s.setup(9600, { rx: B6, tx: B7 });
+s.print("Hello");
+```
  */
 JsVar *jswrap_serial_constructor() {
   return jspNewObject(0,"Serial");
@@ -62,6 +68,13 @@ JsVar *jswrap_serial_constructor() {
 The `data` event is called when data is received. If a handler is defined with
 `X.on('data', function(data) { ... })` then it will be called, otherwise data
 will be stored in an internal buffer, where it can be retrieved with `X.read()`
+
+```
+Serial1.setup(9600, { rx: B7, tx: B6 });
+Serial1.on("data", function(data) {
+  print("Received:", JSON.stringify(data));
+});
+```
  */
 
 /*JSON{
@@ -81,6 +94,13 @@ passed to the `data` handler.
 
 **Note:** This only works on STM32 and NRF52 based devices (e.g. all official
 Espruino boards)
+
+```
+Serial1.setup(9600, { errors: true }); // errors:true is needed for this event
+Serial1.on("framing", function() {
+  print("Framing error!");
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -98,6 +118,13 @@ passed to the `data` handler.
 
 **Note:** This only works on STM32 and NRF52 based devices (e.g. all official
 Espruino boards)
+
+```
+Serial1.setup(9600, { parity: "e", errors: true }); // even parity
+Serial1.on("parity", function() {
+  print("Parity error!");
+});
+```
  */
 // this is created in jsiIdle based on EV_SERIALx_STATUS ecents
 
@@ -203,6 +230,13 @@ Unless `force` is set to true, changes in the connection state of the board (for
 instance plugging in USB) will cause the console to change.
 
 See `E.setConsole` for a more flexible version of this function.
+
+```
+// Move the console to USB on startup, so Serial1 can be used for something else
+E.on("init", function() {
+  USB.setConsole();
+});
+```
  */
 void jswrap_serial_setConsole(JsVar *parent, bool force) {
   IOEventFlags device = jsiGetDeviceFromClass(parent);
@@ -348,6 +382,13 @@ If the serial (or software serial) device was set up, uninitialise it.
 
 If data was waiting to be transmitted, it will be cleared. If you
 want to wait for transmission to finish, use `Serial.flush` first.
+
+```
+Serial1.setup(9600, { rx: B7, tx: B6 });
+Serial1.print("Hello");
+Serial1.flush(); // wait for data to be sent
+Serial1.unsetup(); // release the pins
+```
 */
 #ifndef SAVE_ON_FLASH
 void jswrap_serial_unsetup(JsVar *parent) {
@@ -423,8 +464,14 @@ void _jswrap_serial_print(JsVar *parent, JsVar *arg, bool isPrint, bool newLine)
 }
 Print a string to the serial port - without a line feed
 
- **Note:** This function replaces any occurrences of `\n` in the string with
- `\r\n`. To avoid this, use `Serial.write`.
+ **Note:** This function converts data to a string first, e.g. `Serial.print([1,2,3])`
+ is equivalent to `Serial.print("1,2,3")`. If you'd like to write raw bytes, use
+ `Serial.write`.
+
+```
+Serial1.print("Hello");
+Serial1.print(42); // sends "42"
+```
  */
 /*JSON{
   "type" : "method",
@@ -440,6 +487,11 @@ Print a line to the serial port with a newline (`\r\n`) at the end of it.
  **Note:** This function converts data to a string first, e.g.
  `Serial.print([1,2,3])` is equivalent to `Serial.print("1,2,3")`. If you'd like
  to write raw bytes, use `Serial.write`.
+
+```
+Serial1.println("Hello"); // sends "Hello\r\n"
+Serial1.println([1,2,3]); // sends "1,2,3\r\n"
+```
  */
 void jswrap_serial_print(JsVar *parent, JsVar *str) {
   _jswrap_serial_print(parent, str, true, false);
@@ -461,6 +513,12 @@ Write a character or array of data to the serial port
 This method writes unmodified data, e.g. `Serial.write([1,2,3])` is equivalent to
 `Serial.write("\1\2\3")`. If you'd like data converted to a string first, use
 `Serial.print`.
+
+```
+Serial1.write("Hello");
+Serial1.write([1,2,3]); // sends bytes 1, 2 and 3
+Serial1.write(0x55, "A", [1,2]); // multiple items are sent one after the other
+```
  */
 void jswrap_serial_write(JsVar *parent, JsVar *args) {
   _jswrap_serial_print(parent, args, false, false);
@@ -507,6 +565,14 @@ void jswrap_serial_inject(JsVar *parent, JsVar *args) {
 }
 Return how many bytes are available to read. If there is already a listener for
 data, this will always return 0.
+
+```
+// with no 'data' handler, received data is buffered
+setInterval(function() {
+  if (Serial1.available())
+    print("Got", JSON.stringify(Serial1.read()));
+}, 1000);
+```
  */
 
 /*JSON{
@@ -520,6 +586,13 @@ data, this will always return 0.
   "return" : ["JsVar","A string containing the required bytes."]
 }
 Return a string containing characters that have been received
+
+```
+// with no 'data' handler, received data is buffered
+Serial1.available() // e.g. returns 5 if "Hello" was received
+Serial1.read(2) // returns "He"
+Serial1.read() // returns "llo" - everything that's left
+```
  */
 
 /*JSON{
@@ -535,6 +608,11 @@ Return a string containing characters that have been received
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this USART to a stream (an object with a 'write' method)
+
+```
+// Send everything received on Serial1 to Bluetooth
+Serial1.pipe(Bluetooth);
+```
  */
 
 
@@ -546,6 +624,11 @@ Pipe this USART to a stream (an object with a 'write' method)
   "generate" : "jswrap_serial_flush"
 }
 Flush this serial stream (pause execution until all data has been sent)
+
+```
+Serial1.print("Hello World");
+Serial1.flush(); // wait until all the data has been sent
+```
  */
 void jswrap_serial_flush(JsVar *parent) {
   IOEventFlags device = jsiGetDeviceFromClass(parent);
@@ -565,6 +648,11 @@ void jswrap_serial_flush(JsVar *parent) {
 * USB/Bluetooth/Telnet/etc: Is this connected?
 * Serial1/etc: Has the device been initialised?
 * LoopbackA/LoopbackB/Terminal: always return true
+
+```
+if (Bluetooth.isConnected())
+  Bluetooth.println("Hello");
+```
  */
 bool jswrap_serial_isConnected(JsVar *parent) {
   IOEventFlags device = jsiGetDeviceFromClass(parent);

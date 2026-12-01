@@ -90,14 +90,22 @@ This is a standard JavaScript class that contains useful Maths routines
   "name" : "E",
   "generate_full" : "2.718281828459045",
   "return" : ["float","The value of E - 2.718281828459045"]
-}*/
+}
+```
+Math.E // returns 2.718
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
   "name" : "PI",
   "generate_full" : "PI",
   "return" : ["float","The value of PI - 3.141592653589793"]
-}*/
+}
+```
+Math.PI // returns 3.1416
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -105,7 +113,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.6931471805599453",
   "return" : ["float","The natural logarithm of 2 - 0.6931471805599453"]
-}*/
+}
+```
+Math.LN2 // returns 0.6931
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -113,7 +125,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "2.302585092994046",
   "return" : ["float","The natural logarithm of 10 - 2.302585092994046"]
-}*/
+}
+```
+Math.LN10 // returns 2.3026
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -121,7 +137,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "1.4426950408889634",
   "return" : ["float","The base 2 logarithm of e - 1.4426950408889634"]
-}*/
+}
+```
+Math.LOG2E // returns 1.4427
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -129,7 +149,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.4342944819032518",
   "return" : ["float","The base 10 logarithm of e - 0.4342944819032518"]
-}*/
+}
+```
+Math.LOG10E // returns 0.4343
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -137,7 +161,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "1.4142135623730951",
   "return" : ["float","The square root of 2 - 1.4142135623730951"]
-}*/
+}
+```
+Math.SQRT2 // returns 1.4142
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -145,7 +173,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.7071067811865476",
   "return" : ["float","The square root of 1/2 - 0.7071067811865476"]
-}*/
+}
+```
+Math.SQRT1_2 // returns 0.7071
+```
+*/
 
 
 /*JSON{
@@ -172,7 +204,12 @@ Math.abs(-5) // returns 5
     ["x","float","The value to get the arc cosine of"]
   ],
   "return" : ["float","The arc cosine of x, between 0 and PI"]
-}*/
+}
+```
+Math.acos(0) // returns 1.5708 (PI/2)
+Math.acos(1) // returns 0
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -183,7 +220,12 @@ Math.abs(-5) // returns 5
     ["x","float","The value to get the arc sine of"]
   ],
   "return" : ["float","The arc sine of x, between -PI/2 and PI/2"]
-}*/
+}
+```
+Math.asin(1) // returns 1.5708 (PI/2)
+Math.asin(0) // returns 0
+```
+*/
 JsVarFloat jswrap_math_asin(JsVarFloat x) {
   return jswrap_math_atan(x / jswrap_math_sqrt(1-x*x));
 }
@@ -196,7 +238,11 @@ JsVarFloat jswrap_math_asin(JsVarFloat x) {
     ["x","float","The value to get the arc tangent of"]
   ],
   "return" : ["float","The arc tangent of x, between -PI/2 and PI/2"]
-}*/
+}
+```
+Math.atan(1) // returns 0.7854 (PI/4)
+```
+*/
 double jswrap_math_atan(double x) {
 #ifdef SAVE_ON_FLASH_MATH
   /* To save on flash, do our own atan function that's slower/nastier
@@ -275,7 +321,12 @@ double jswrap_math_atan2(double y, double x) {
     ["theta","float","The angle to get the cosine of"]
   ],
   "return" : ["float","The cosine of theta"]
-}*/
+}
+```
+Math.cos(0) // returns 1
+Math.cos(Math.PI) // returns -1
+```
+*/
 
 double jswrap_math_mod(double x, double y) {
   double a, b;
@@ -366,7 +417,12 @@ Math.pow(9, 0.5) // returns 3
   "name" : "random",
   "generate_full" : "(JsVarFloat)rand() / (JsVarFloat)((unsigned)RAND_MAX+1)",
   "return" : ["float","A random number X, where `0 <= X < 1`"]
-}*/
+}
+```
+Math.random() // returns a number between 0 (inclusive) and 1 (exclusive)
+Math.floor(Math.random()*6)+1 // a random integer from 1 to 6
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -426,7 +482,12 @@ JsVar *jswrap_math_round(double x) {
     ["theta","float","The angle to get the sine of"]
   ],
   "return" : ["float","The sine of theta"]
-}*/
+}
+```
+Math.sin(Math.PI/2) // returns 1
+Math.sin(30*Math.PI/180) // returns 0.5 - convert degrees to radians first
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -436,7 +497,11 @@ JsVar *jswrap_math_round(double x) {
     ["theta","float","The angle to get the tangent of"]
   ],
   "return" : ["float","The tangent of theta"]
-}*/ // note - we're trying to avoid having to use cos here
+}
+```
+Math.tan(Math.PI/4) // returns 1
+```
+*/ // note - we're trying to avoid having to use cos here
 
 /* we could use the real sqrt - but re-use pow to save on code space */
 /*JSON{
@@ -500,7 +565,12 @@ Math.floor(-1.2) // returns -2
     ["x","float","The value raise E to the power of"]
   ],
   "return" : ["float","E^x"]
-}*/
+}
+```
+Math.exp(1) // returns 2.71828 (Math.E)
+Math.exp(0) // returns 1
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -511,7 +581,12 @@ Math.floor(-1.2) // returns -2
     ["x","float","The value to take the logarithm (base E) root of"]
   ],
   "return" : ["float","The log (base E) of x"]
-}*/
+}
+```
+Math.log(Math.E) // returns 1
+Math.log(100)/Math.LN10 // returns 2 - log base 10
+```
+*/
 
 /*JSON{
   "type" : "staticmethod",
@@ -528,6 +603,11 @@ Math.floor(-1.2) // returns -2
 }
 DEPRECATED - Please use `E.clip()` instead. Clip a number to be between min and
 max (inclusive)
+
+```
+// Deprecated - use E.clip
+Math.clip(5, 0, 3) // returns 3
+```
 */
 JsVarFloat jswrap_math_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   if (x<min) x=min;

@@ -78,14 +78,24 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "NaN",
   "generate_full" : "NAN",
   "return" : ["float","Not a  Number"]
-}*/
+}
+```
+isNaN(NaN) // returns true
+NaN == NaN // returns false - use isNaN to check
+```
+*/
 
 /*JSON{
   "type" : "variable",
   "name" : "Infinity",
   "generate_full" : "INFINITY",
   "return" : ["float","Positive Infinity (1/0)"]
-}*/
+}
+```
+1/0 // returns Infinity
+-1/0 // returns -Infinity
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -93,7 +103,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "NaN",
   "generate_full" : "NAN",
   "return" : ["float","Not a  Number"]
-}*/
+}
+```
+isNaN(Number.NaN) // returns true
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -101,7 +115,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "MAX_VALUE",
   "generate_full" : "DBL_MAX",
   "return" : ["float","Maximum representable value"]
-}*/
+}
+```
+Number.MAX_VALUE // returns 1.7976931348623157e+308
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -124,7 +142,11 @@ whereas standard JavaScript returns the smallest denormalised value (`5e-324`)
   "name" : "NEGATIVE_INFINITY",
   "generate_full" : "-INFINITY",
   "return" : ["float","Negative Infinity (-1/0)"]
-}*/
+}
+```
+Number.NEGATIVE_INFINITY // returns -Infinity
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -132,7 +154,11 @@ whereas standard JavaScript returns the smallest denormalised value (`5e-324`)
   "name" : "POSITIVE_INFINITY",
   "generate_full" : "INFINITY",
   "return" : ["float","Positive Infinity (1/0)"]
-}*/
+}
+```
+Number.POSITIVE_INFINITY // returns Infinity
+```
+*/
 
 /*JSON{
   "type" : "method",

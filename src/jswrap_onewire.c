@@ -196,6 +196,14 @@ static void NO_INLINE OneWireWrite(Pin pin, int bits, unsigned long long data) {
   "return" : ["JsVar","A OneWire object"]
 }
 Create a software OneWire implementation on the given pin
+
+```
+var ow = new OneWire(A1);
+var sensor = require("DS18B20").connect(ow);
+sensor.getTemp(function(temp) {
+  print("Temp is "+temp+"C");
+});
+```
  */
 JsVar *jswrap_onewire_constructor(Pin pin) {
   JsVar *ow = jspNewObject(0, "OneWire");
@@ -213,6 +221,16 @@ JsVar *jswrap_onewire_constructor(Pin pin) {
   "return" : ["bool","True is a device was present (it held the bus low)"]
 }
 Perform a reset cycle
+
+```
+var ow = new OneWire(A1);
+var device = ow.search()[0]; // search returns an array of device IDs
+if (device===undefined) print("No OneWire devices found");
+ow.reset();
+ow.select(device);
+ow.write(0x44, true); // send a command, leaving power on
+var result = ow.read(); // read a byte back
+```
  */
 bool jswrap_onewire_reset(JsVar *parent) {
   Pin pin = onewire_getpin(parent);
@@ -230,6 +248,16 @@ bool jswrap_onewire_reset(JsVar *parent) {
   ]
 }
 Select a ROM - always performs a reset first
+
+```
+var ow = new OneWire(A1);
+var device = ow.search()[0]; // search returns an array of device IDs
+if (device===undefined) print("No OneWire devices found");
+ow.reset();
+ow.select(device);
+ow.write(0x44, true); // send a command, leaving power on
+var result = ow.read(); // read a byte back
+```
  */
 void jswrap_onewire_select(JsVar *parent, JsVar *rom) {
   Pin pin = onewire_getpin(parent);
@@ -269,6 +297,13 @@ void jswrap_onewire_select(JsVar *parent, JsVar *rom) {
   "generate" : "jswrap_onewire_skip"
 }
 Skip a ROM
+
+```
+var ow = new OneWire(A1);
+ow.reset();
+ow.skip(); // address all devices on the bus at once
+ow.write(0x44, true); // eg. tell all DS18B20s to start a conversion
+```
  */
 void jswrap_onewire_skip(JsVar *parent) {
   Pin pin = onewire_getpin(parent);
@@ -287,6 +322,16 @@ void jswrap_onewire_skip(JsVar *parent) {
   ]
 }
 Write one or more bytes
+
+```
+var ow = new OneWire(A1);
+var device = ow.search()[0]; // search returns an array of device IDs
+if (device===undefined) print("No OneWire devices found");
+ow.reset();
+ow.select(device);
+ow.write(0x44, true); // send a command, leaving power on
+var result = ow.read(); // read a byte back
+```
  */
 void _jswrap_onewire_write_cb(int data, Pin *pin) {
   OneWireWrite(*pin, 8, (unsigned int)data);
@@ -320,6 +365,16 @@ void jswrap_onewire_write(JsVar *parent, JsVar *data, bool leavePowerOn) {
   "return" : ["JsVar","The byte that was read, or a `Uint8Array` if count was specified and >=0"]
 }
 Read a byte
+
+```
+var ow = new OneWire(A1);
+var device = ow.search()[0]; // search returns an array of device IDs
+if (device===undefined) print("No OneWire devices found");
+ow.reset();
+ow.select(device);
+ow.write(0x44, true); // send a command, leaving power on
+var result = ow.read(); // read a byte back
+```
  */
 JsVar *jswrap_onewire_read(JsVar *parent, JsVar *count) {
   Pin pin = onewire_getpin(parent);
@@ -353,6 +408,13 @@ JsVar *jswrap_onewire_read(JsVar *parent, JsVar *count) {
   "return" : ["JsVar","An array of devices that were found"]
 }
 Search for devices
+
+```
+var ow = new OneWire(A1);
+var sensors = ow.search().map(function(device) {
+  return require("DS18B20").connect(ow, device);
+});
+```
  */
 JsVar *jswrap_onewire_search(JsVar *parent, int command) {
   // search - code from http://www.maximintegrated.com/app-notes/index.mvp/id/187

@@ -172,6 +172,10 @@ void lcd_flip(JsVar *parent, bool all) {
     ]
 }
 Set the LCD's contrast
+
+```
+Pixl.setContrast(0.5);
+```
 */
 void jswrap_pixljs_setContrast(JsVarFloat c) {
   if (c<0) c=0;
@@ -197,6 +201,13 @@ This function can be used to turn Pixl.js's LCD off or on.
 
 * With the LCD off, Pixl.js draws around 0.1mA
 * With the LCD on, Pixl.js draws around 0.25mA
+
+```
+Pixl.setLCDPower(false); // turn the LCD off to save power
+setWatch(function() {
+  Pixl.setLCDPower(true); // turn it back on when BTN1 is pressed
+}, BTN1, {edge:"rising"});
+```
 */
 void jswrap_pixljs_setLCDPower(bool isOn) {
   jshPinSetValue(LCD_SPI_CS,0);
@@ -489,6 +500,16 @@ Display a menu on Pixl.js's screen, and set up the buttons to navigate through
 it.
 
 DEPRECATED: Use `E.showMenu`
+
+```
+// Deprecated - use E.showMenu
+Pixl.menu({
+  "" : { "title" : "-- Menu --" },
+  "LED On" : function() { LED.set(); },
+  "LED Off" : function() { LED.reset(); },
+  "Exit" : function() { Pixl.menu(); } // remove the menu
+});
+```
 */
 
 /*TYPESCRIPT

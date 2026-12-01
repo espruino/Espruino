@@ -141,6 +141,11 @@ The `process.env.SOFTDEVICE` code is likely one of:
 **Note:** `process.env` is not writeable - so as not to waste RAM, the contents
 are generated on demand. If you need to be able to change them, use `process.env=process.env;`
 first to ensure the values stay allocated.
+
+```
+process.env.VERSION // e.g. returns "2v29"
+process.env.BOARD // e.g. returns "PUCKJS"
+```
 */
 JsVar *jswrap_process_env() {
   JsVar *obj = jsvNewObject();

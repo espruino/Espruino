@@ -52,6 +52,15 @@ void *jswrap_tfmicrointerpreter_getTFMI(JsVar *parent) {
   "return" : ["JsVar","A tensorflow instance"],
   "return_object" : "TFMicroInterpreter"
 }
+```
+// a TensorFlow Lite model that approximates Math.sin(x)
+// the model must be in RAM as a flat string, so copy it out of Storage
+var model = E.toFlatString(require("Storage").read("sine.tflite"));
+var tf = require("tensorflow").create(2048, model);
+tf.getInput()[0] = 1.5; // set the input
+tf.invoke(); // run the model
+tf.getOutput()[0] // returns 0.959 - close to Math.sin(1.5) (0.997)
+```
 */
 JsVar *jswrap_tensorflow_create(int arena_size, JsVar *model) {
   if (arena_size<512) {
@@ -143,6 +152,15 @@ JsVar *jswrap_tfmicrointerpreter_tensorToArrayBuffer(JsVar *parent, bool isInput
   "return" : ["JsVar","An arraybuffer referencing the input data"],
   "return_object" : "ArrayBufferView"
 }
+```
+// a TensorFlow Lite model that approximates Math.sin(x)
+// the model must be in RAM as a flat string, so copy it out of Storage
+var model = E.toFlatString(require("Storage").read("sine.tflite"));
+var tf = require("tensorflow").create(2048, model);
+tf.getInput()[0] = 1.5; // set the input
+tf.invoke(); // run the model
+tf.getOutput()[0] // returns 0.959 - close to Math.sin(1.5) (0.997)
+```
 */
 JsVar *jswrap_tfmicrointerpreter_getInput(JsVar *parent) {
   return jswrap_tfmicrointerpreter_tensorToArrayBuffer(parent, true);
@@ -155,6 +173,15 @@ JsVar *jswrap_tfmicrointerpreter_getInput(JsVar *parent) {
   "return" : ["JsVar","An arraybuffer referencing the output data"],
   "return_object" : "ArrayBufferView"
 }
+```
+// a TensorFlow Lite model that approximates Math.sin(x)
+// the model must be in RAM as a flat string, so copy it out of Storage
+var model = E.toFlatString(require("Storage").read("sine.tflite"));
+var tf = require("tensorflow").create(2048, model);
+tf.getInput()[0] = 1.5; // set the input
+tf.invoke(); // run the model
+tf.getOutput()[0] // returns 0.959 - close to Math.sin(1.5) (0.997)
+```
 */
 JsVar *jswrap_tfmicrointerpreter_getOutput(JsVar *parent) {
   return jswrap_tfmicrointerpreter_tensorToArrayBuffer(parent, false);
@@ -165,6 +192,15 @@ JsVar *jswrap_tfmicrointerpreter_getOutput(JsVar *parent) {
   "name" : "invoke",
   "generate" : "jswrap_tfmicrointerpreter_invoke"
 }
+```
+// a TensorFlow Lite model that approximates Math.sin(x)
+// the model must be in RAM as a flat string, so copy it out of Storage
+var model = E.toFlatString(require("Storage").read("sine.tflite"));
+var tf = require("tensorflow").create(2048, model);
+tf.getInput()[0] = 1.5; // set the input
+tf.invoke(); // run the model
+tf.getOutput()[0] // returns 0.959 - close to Math.sin(1.5) (0.997)
+```
 */
 void jswrap_tfmicrointerpreter_invoke(JsVar *parent) {
   void *tfmi = jswrap_tfmicrointerpreter_getTFMI(parent);

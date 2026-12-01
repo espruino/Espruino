@@ -640,6 +640,11 @@ horizontal, and `z` is through the board.
 Readings are in increments of 0.1 micro Tesla (uT). The Earth's magnetic field
 varies from around 25-60 uT, so the reading will vary by 250 to 600 depending on
 location.
+
+```
+var m = Puck.mag(); // {x,y,z}
+print("Field strength", Math.sqrt(m.x*m.x + m.y*m.y + m.z*m.z));
+```
 */
 JsVar *jswrap_puck_mag() {
   if (!PUCKJS_HAS_MAG) {
@@ -676,6 +681,10 @@ uses the magnetometer's.
 The reading obtained is an integer (so no decimal places), but the sensitivity
 is factory trimmed. to 1&deg;C, however the temperature offset isn't - so
 absolute readings may still need calibrating.
+
+```
+print("Magnetometer temperature", Puck.magTemp(), "C");
+```
 */
 JsVarFloat jswrap_puck_magTemp() {
   if (!PUCKJS_HAS_MAG) {
@@ -830,6 +839,15 @@ void jswrap_puck_magOn(JsVarFloat hz) {
   "generate" : "jswrap_puck_magOff"
 }
 Turn the magnetometer off
+
+```
+Puck.magOn();
+Puck.on('mag', function(xyz) {
+  print(xyz);
+});
+// later...
+Puck.magOff(); // stop readings and save power
+```
 */
 void jswrap_puck_magOff() {
   if (!PUCKJS_HAS_MAG) {
@@ -890,6 +908,11 @@ configuring advanced functions.
 Check out [the Puck.js page on the
 magnetometer](https://www.espruino.com/Puck.js#on-board-peripherals) for more
 information and links to modules that use this function.
+
+```
+// Puck.js v2: read the LIS3MDL's WHO_AM_I register
+Puck.magRd(0x0F).toString(16) // returns "3d"
+```
 */
 int jswrap_puck_magRd(JsVarInt reg) {
   if (!PUCKJS_HAS_MAG) {
@@ -935,6 +958,10 @@ void temp_off() {
 }
 On Puck.js v2.0 this will use the on-board PCT2075TP temperature sensor, but on
 Puck.js the less accurate on-chip Temperature sensor is used.
+
+```
+print("Temperature is", Puck.getTemperature(), "C");
+```
 */
 JsVarFloat jswrap_puck_getTemperature() {
   if (PUCKJS_HAS_TEMP_SENSOR) {
@@ -1037,6 +1064,15 @@ Turn the accelerometer off after it has been turned on by `Puck.accelOn()`.
 Check out [the Puck.js page on the
 accelerometer](https://www.espruino.com/Puck.js#on-board-peripherals) for more
 information.
+
+```
+Puck.accelOn(); // 12.5Hz, with gyro
+Puck.on('accel', function(a) {
+  print(a); // {acc:{x,y,z}, gyro:{x,y,z}}
+});
+// later...
+Puck.accelOff(); // stop readings and save power
+```
 */
 void jswrap_puck_accelOff() {
   if (!PUCKJS_HAS_ACCEL) {
@@ -1072,6 +1108,11 @@ The values reported are the raw values from the chip. In normal configuration:
 
 If taking more than one reading, we'd suggest you use `Puck.accelOn()` and the
 `Puck.accel` event.
+
+```
+var a = Puck.accel().acc; // raw values - 8192 = 1g
+print("X acceleration", a.x/8192, "g");
+```
 */
 JsVar *jswrap_puck_accel() {
   if (!PUCKJS_HAS_ACCEL) {
@@ -1145,6 +1186,11 @@ If the amount of data to read is too large to fit on the stack, `undefined` is r
 Check out [the Puck.js page on the
 accelerometer](https://www.espruino.com/Puck.js#on-board-peripherals) for more
 information and links to modules that use this function.
+
+```
+// Puck.js v2: read the LSM6DS3TR-C's WHO_AM_I register
+Puck.accelRd(0x0F).toString(16) // returns "6a"
+```
 */
 JsVar *jswrap_puck_accelRd(JsVarInt reg, JsVarInt cnt) {
   if (!PUCKJS_HAS_ACCEL) {
@@ -1188,6 +1234,11 @@ execute `Puck.IR(pulseTimes, led_cathode, led_anode)`
 
 It is also possible to just supply a single pin for IR transmission with
 `Puck.IR(pulseTimes, led_anode)` (on 2v05 and above).
+
+```
+// transmit IR pulses - times in milliseconds for [on, off, on, off, ...]
+Puck.IR([9.6,4.9,0.5,0.7,0.5,0.7,0.6,0.7,0.5,0.7,0.5,0.7,0.6,0.7,0.5,0.7]);
+```
 */
 Pin _jswrap_puck_IR_pin;
 void _jswrap_puck_IR_on() {
@@ -1299,6 +1350,13 @@ must be connected to RX pin and sense plate via a roughly 1MOhm resistor.
 
 When not supplying pins, Puck.js uses an internal resistor between D12(tx) and
 D11(rx).
+
+```
+// attach a wire to D11, and see the value rise as your hand gets closer
+setInterval(function() {
+  print(Puck.capSense());
+}, 500);
+```
 */
 int jswrap_puck_capSense(Pin tx, Pin rx) {
   if (!PUCKJS_HAS_CAPSENSE) {
@@ -1323,6 +1381,13 @@ Return a light value based on the light the red LED is seeing.
 
 **Note:** If called more than 5 times per second, the received light value may
 not be accurate.
+
+```
+setInterval(function() {
+  var l = Puck.light(); // 0 (dark) .. 1 (light)
+  if (l < 0.1) print("It's dark");
+}, 1000);
+```
 */
 JsVarFloat jswrap_puck_light() {
   // If pin state wasn't an analog input before, make it one now,
@@ -1439,6 +1504,9 @@ green is a pass.
 If the self test fails, it'll set the Puck.js Bluetooth advertising name to
 `Puck.js !ERR` where ERR is a 3 letter error code.
 
+```
+Puck.selfTest() // returns true if everything is ok (nothing must be connected)
+```
 */
 
 JsVarFloat _jswrap_puck_selfTest_led(Pin pin) {

@@ -398,6 +398,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Uint16Array(2).byteLength // returns 4
+new Uint16Array([1,65535,65536]) // returns new Uint16Array([1,65535,0])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -421,6 +426,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Int16Array(2).byteLength // returns 4
+new Int16Array([1,32767,32768]) // returns new Int16Array([1,32767,-32768])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -474,6 +484,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Uint32Array(2).byteLength // returns 8
+new Uint32Array([1,-1]) // returns new Uint32Array([1,4294967295])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -497,6 +512,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Int32Array(2).byteLength // returns 8
+new Int32Array([1,0xFFFFFFFF]) // returns new Int32Array([1,-1])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -520,6 +540,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Float32Array(2).byteLength // returns 8
+new Float32Array([1.5,0.1]) // returns new Float32Array([1.5,0.10000000149])
+```
  */
 /*JSON{
   "type" : "constructor",
@@ -543,6 +568,11 @@ Create a typed array based on the given input. Either an existing Array Buffer,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
+
+```
+new Float64Array(2).byteLength // returns 16
+new Float64Array([1.5,0.1]) // returns new Float64Array([1.5,0.1])
+```
  */
 
 JsVar *jswrap_typedarray_constructor(JsVarDataArrayBufferViewType type, JsVar *arr, JsVarInt byteOffset, JsVarInt length) {
@@ -978,6 +1008,12 @@ JsVar *jswrap_arraybufferview_sort(JsVar *array, JsVar *compareFn) {
   "typescript" : "forEach(callbackfn: (value: number, index: number, array: T) => void, thisArg?: any): void;"
 }
 Executes a provided function once per array element.
+
+```
+new Uint8Array([10,20]).forEach(function(value, index) {
+  print(index, value); // prints "0 10" then "1 20"
+});
+```
  */
 /*JSON{
   "type" : "method",

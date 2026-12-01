@@ -35,6 +35,12 @@ JsVar *jswrap_global() {
 A reference to the global scope, where everything is defined.
 
 `global` is used in Node.js. Later on the ECMAScript spec introduced `globalThis` which is available in-browser too.
+
+```
+var x = 42;
+global.x // returns 42
+global.Math === Math // returns true
+```
 */
 /*JSON{
   "type" : "variable",
@@ -46,6 +52,10 @@ A reference to the global scope, where everything is defined.
 A reference to the global scope, where everything is defined.
 
 This is identical to `global` but was introduced in the ECMAScript spec.
+
+```
+globalThis === global // returns true
+```
 */
 // no typescript generated for globalThis, it's already builtin to typescript
 
@@ -598,6 +608,11 @@ Output debugging information
 
 Note: This is not included on boards with low amounts of flash memory, or the
 Espruino board.
+
+```
+var a = {b:1};
+trace(a); // print internal details of the variable 'a'
+```
  */
 void jswrap_trace(JsVar *root) {
   #ifdef ESPRUINOBOARD
@@ -684,6 +699,10 @@ void jswrap_print(JsVar *v) {
   ]
 }
 Implemented in Espruino as an alias of `console.log`
+
+```
+console.debug("Temperature is", E.getTemperature()); // same as console.log
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -695,6 +714,10 @@ Implemented in Espruino as an alias of `console.log`
   ]
 }
 Implemented in Espruino as an alias of `console.log`
+
+```
+console.info("Temperature is", E.getTemperature()); // same as console.log
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -706,6 +729,10 @@ Implemented in Espruino as an alias of `console.log`
   ]
 }
 Implemented in Espruino as an alias of `console.log`
+
+```
+console.warn("Temperature is", E.getTemperature()); // same as console.log
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -717,6 +744,10 @@ Implemented in Espruino as an alias of `console.log`
   ]
 }
 Implemented in Espruino as an alias of `console.log`
+
+```
+console.error("Temperature is", E.getTemperature()); // same as console.log
+```
  */
 
  /*JSON{
@@ -729,6 +760,12 @@ Implemented in Espruino as an alias of `console.log`
     ["text","JsVarArray","One or more arguments to print"]
   ]
 }
+```
+function hello() {
+  console.trace("Here"); // print "Here" and the call stack
+}
+hello();
+```
 */
 void jswrap_console_trace(JsVar *v) {
   if (v) jswrap_print(v);

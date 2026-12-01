@@ -340,6 +340,11 @@ board
 Get the current acceleration of the micro:bit from the on-board accelerometer
 
 **This is deprecated.** Please use `Microbit.accel` instead.
+
+```
+// Deprecated - use Microbit.accel()
+var a = acceleration(); // {x,y,z}
+```
 */
 JsVar *jswrap_microbit_acceleration() {
   unsigned char d[7];
@@ -381,6 +386,11 @@ Get the current compass position for the micro:bit from the on-board
 magnetometer
 
 **This is deprecated.** Please use `Microbit.mag` instead.
+
+```
+// Deprecated - use Microbit.mag()
+var c = compass(); // {x,y,z}
+```
 */
 JsVar *jswrap_microbit_compass() {
   unsigned char d[6];
@@ -580,6 +590,13 @@ functions.
 }
 Called when the Micro:bit is moved in a deliberate fashion, and includes data on
 the detected gesture.
+
+```
+Microbit.accelOn();
+Microbit.on('gesture', function(xyz) {
+  print("Gesture with", xyz.length/3, "samples");
+});
+```
  */
 /*JSON{
   "type" : "staticmethod",
@@ -588,7 +605,12 @@ the detected gesture.
   "ifdef" : "MICROBIT",
   "generate" : "jswrap_microbit_compass",
   "return" : ["JsVar", "An Object `{x,y,z}` of magnetometer readings as integers" ]
-}*/
+}
+```
+var m = Microbit.mag(); // {x,y,z}
+print("Heading", Math.atan2(m.y, m.x)*180/Math.PI);
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Microbit",
@@ -596,7 +618,12 @@ the detected gesture.
   "ifdef" : "MICROBIT",
   "generate" : "jswrap_microbit_acceleration",
   "return" : ["JsVar", "An Object `{x,y,z}` of acceleration readings in G" ]
-}*/
+}
+```
+var a = Microbit.accel(); // {x,y,z} in g
+print("Total acceleration", Math.sqrt(a.x*a.x + a.y*a.y + a.z*a.z), "g"); // ~1g when still
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Microbit",
@@ -639,6 +666,13 @@ events.
 
 **Note:** The accelerometer is currently always enabled - this code just
 responds to interrupts and reads
+
+```
+Microbit.accelOn();
+Microbit.on('accel', function(a) {
+  print(a); // {x,y,z}
+});
+```
 */
 void jswrap_microbit_accelOn() {
   if (accel_watch) return;
@@ -656,6 +690,10 @@ void jswrap_microbit_accelOn() {
   "ifdef" : "MICROBIT2"
 }
 Turn off events from the accelerometer (started with `Microbit.accelOn`)
+
+```
+Microbit.accelOff(); // stop 'accel' and 'gesture' events
+```
 */
 void jswrap_microbit_accelOff() {
   if (!accel_watch) return;
@@ -677,6 +715,13 @@ void jswrap_microbit_accelOff() {
     "ifdef" : "MICROBIT2"
 }
 Play a waveform on the Micro:bit's speaker
+
+```
+// micro:bit v2: play a 400Hz tone for 1/2 second
+var wave = new Uint8Array(2000);
+for (var i=0; i<wave.length; i++) wave[i] = 128 + 127*Math.sin(i*2*Math.PI*400/4000);
+Microbit.play(wave, 4000, function() { print("Done"); });
+```
 */
 /*JSON{
     "type" : "staticmethod",
@@ -691,6 +736,13 @@ Play a waveform on the Micro:bit's speaker
     "ifdef" : "MICROBIT2"
 }
 Records sound from the micro:bit's onboard microphone and returns the result
+
+```
+// micro:bit v2: record 1 second of sound, then play it back
+Microbit.record(4000, function(data) {
+  Microbit.play(data, 4000);
+}, 4000);
+```
 */
 
 

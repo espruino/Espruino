@@ -512,7 +512,8 @@ On instances of graphics that drive a display with an offscreen buffer, calling
 this function will copy the contents of the offscreen buffer to the screen.
 
 Call this when you have drawn something to Graphics and you want it shown on the
-screen.
+screen. Often devices like Bangle.js 2 will flip automatically if the Graphics instance
+has changed next time they are idle, but calling flip will force an update immediately.
 
 If a display does not have an offscreen buffer, it may not have a `g.flip()`
 method.
@@ -525,6 +526,12 @@ On some devices, this command will attempt to only update the areas of the
 screen that have changed in order to increase speed. If you have accessed the
 `Graphics.buffer` directly then you may need to use `Graphics.flip(true)` to
 force a full update of the screen.
+
+```
+g.clear();
+g.drawString("Hello", 10, 10);
+g.flip(); // copy the offscreen buffer to the screen
+```
 */
 /*JSON{
   "type" : "property",
@@ -1431,6 +1438,10 @@ JsVar *jswrap_graphics_drawCircle(JsVar *parent, int x, int y, int rad) {
   "return_object" : "Graphics"
 }
 Draw a circle, centred at (x,y) with radius r in the current foreground color
+
+```
+g.drawCircleAA(88, 88, 50); // antialiased circle
+```
 */
 #ifdef GRAPHICS_ANTIALIAS
 JsVar *jswrap_graphics_drawCircleAA(JsVar *parent, int x, int y, int r) {
@@ -3528,6 +3539,10 @@ JsVar *jswrap_graphics_drawLine(JsVar *parent, int x1, int y1, int x2, int y2) {
   "return_object" : "Graphics"
 }
 Draw a line between x1,y1 and x2,y2 in the current foreground color
+
+```
+g.drawLineAA(10, 10, 160, 60); // antialiased line
+```
 */
 #ifdef GRAPHICS_ANTIALIAS
 JsVar *jswrap_graphics_drawLineAA(JsVar *parent, double x1, double y1, double x2, double y2) {
@@ -3711,6 +3726,10 @@ Draw an **antialiased** polyline (lines between each of the points in `poly`) in
 the current foreground color
 
 **Note:** there is a limit of 64 points (128 XY elements) for polygons
+
+```
+g.drawPolyAA([10,10, 100,10, 50,80], true); // antialiased, closed triangle
+```
 */
 JsVar *jswrap_graphics_drawPoly_X(JsVar *parent, JsVar *poly, bool closed, bool antiAlias) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -5046,6 +5065,11 @@ for easy debugging and producing screenshots of what is currently in the
 **Note:** This may not work on some bit depths of `Graphics` instances. It will
 also not work for the main `Graphics` instance of Bangle.js 1 as the graphics on
 Bangle.js 1 are stored in write-only memory.
+
+```
+g.drawString("Hello", 0, 0);
+g.dump(); // prints 'data:image/bmp;base64,...' - the Web IDE shows this as an image
+```
 */
 void jswrap_graphics_dump(JsVar *parent) {
   jsiConsolePrintf("data:image/bmp;base64,");

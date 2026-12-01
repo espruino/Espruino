@@ -71,6 +71,12 @@ On ESP32/ESP8266 there is a `details` parameter which includes:
 * mac - The BSSID/mac address of the access point
 * channel - The wifi channel used (an integer, 1..14)
 
+```
+var wifi = require("Wifi");
+wifi.on('associated', function(details) {
+  print("Associated with", details.ssid, "on channel", details.channel);
+});
+```
 */
 
 /*JSON{
@@ -90,6 +96,12 @@ On ESP32/ESP8266 there is a `details` parameter which includes:
 * mac - The BSSID/mac address of the access point
 * reason - The reason for the disconnection (string)
 
+```
+var wifi = require("Wifi");
+wifi.on('disconnected', function(details) {
+  print("Disconnected from WiFi:", details.reason);
+});
+```
 */
 
 /*JSON{
@@ -107,6 +119,11 @@ associated access point changes. The details include:
 * oldMode - The old auth mode (string: open, wep, wpa, wpa2, wpa_wpa2)
 * newMode - The new auth mode (string: open, wep, wpa, wpa2, wpa_wpa2)
 
+```
+require("Wifi").on('auth_change', function(details) {
+  print("Auth mode changed from", details.oldMode, "to", details.newMode);
+});
+```
 */
 
 /*JSON{
@@ -117,6 +134,12 @@ associated access point changes. The details include:
 }
 The 'dhcp_timeout' event is called when a DHCP request to the connected access
 point fails and thus no IP address could be acquired (or renewed).
+
+```
+require("Wifi").on('dhcp_timeout', function() {
+  print("Couldn't get an IP address");
+});
+```
 */
 
 /*JSON{
@@ -139,6 +162,12 @@ On ESP32/ESP8266 there is a `details` parameter which includes:
 * netmask - The network's IP range mask as string
 * gw - The network's default gateway as string
 
+```
+var wifi = require("Wifi");
+wifi.on('connected', function(details) {
+  print("We have an IP address:", wifi.getIP().ip);
+});
+```
 */
 
 /*JSON{
@@ -155,6 +184,11 @@ connects) with the esp8266's access point. The details include:
 
 * mac - The MAC address of the station in string format (00:00:00:00:00:00)
 
+```
+require("Wifi").on('sta_joined', function(details) {
+  print("Device", details.mac, "connected to our access point");
+});
+```
 */
 
 /*JSON{
@@ -171,6 +205,11 @@ access point (or its association times out?). The details include:
 
 * mac - The MAC address of the station in string format (00:00:00:00:00:00)
 
+```
+require("Wifi").on('sta_left', function(details) {
+  print("Device", details.mac, "left our access point");
+});
+```
 */
 
 /*JSON{
@@ -188,6 +227,11 @@ station by the esp8266's access point. The details include:
 * mac - The MAC address of the station in string format (00:00:00:00:00:00)
 * rssi - The signal strength in dB of the probe request
 
+```
+require("Wifi").on('probe_recv', function(details) {
+  print("Probe from", details.mac, "RSSI", details.rssi);
+});
+```
 */
 
 /*JSON{
@@ -203,6 +247,12 @@ Disconnect the wifi station from an access point and disable the station mode.
 It is OK to call `disconnect` to turn off station mode even if no connection
 exists (for example, connection attempts may be failing). Station mode can be
 re-enabled by calling `connect` or `scan`.
+
+```
+var wifi = require("Wifi");
+wifi.disconnect(); // stop being a station...
+wifi.startAP("my-ssid", {password:"my-password", authMode:"wpa_wpa2"}); // ...and be an access point
+```
 */
 
 /*JSON{
@@ -216,6 +266,14 @@ re-enabled by calling `connect` or `scan`.
 }
 Stop being an access point and disable the AP operation mode. AP mode can be
 re-enabled by calling `startAP`.
+
+```
+var wifi = require("Wifi");
+wifi.stopAP(); // don't act as an access point - just connect to one
+wifi.connect("my-ssid", {password:"my-password"}, function(err) {
+  print("connected? err=", err, "info=", wifi.getIP());
+});
+```
 */
 
 // TODO TypeScript: Is authMode an option?
@@ -264,6 +322,13 @@ Notes:
 * the `connect` call automatically enabled station mode, it can be disabled
   again by calling `disconnect`.
 
+```
+var wifi = require("Wifi");
+wifi.connect("my-ssid", {password:"my-password"}, function(err) {
+  if (err) return print("Connection error:", err);
+  print("Connected! IP address is", wifi.getIP().ip);
+});
+```
 */
 
 /*JSON{
@@ -331,6 +396,13 @@ Notes:
 * the `startAP` call automatically enables AP mode. It can be disabled again by
   calling `stopAP`.
 
+```
+var wifi = require("Wifi");
+wifi.startAP("my-ssid", {password:"my-password", authMode:"wpa2"}, function(err) {
+  if (err) return print("Error:", err);
+  print("Access point started at", wifi.getAPIP().ip); // eg. 192.168.4.1
+});
+```
 */
 
 
@@ -365,6 +437,10 @@ properties:
 * `savedMode` - The saved operation mode which will be applied at boot time:
   `off`, `sta`, `ap`, `sta+ap`.
 
+```
+var s = require("Wifi").getStatus();
+print("Station:", s.station, "Access point:", s.ap);
+```
 */
 
 
@@ -393,6 +469,10 @@ available are:
 Note: esp8266 SDK programmers may be missing an `"opmode"` option to set the
 sta/ap/sta+ap operation mode. Please use connect/scan/disconnect/startAP/stopAP,
 which all set the esp8266 `opmode` indirectly.
+
+```
+require("Wifi").setConfig({powersave : "ps-poll"}); // save power when connected
+```
 */
 
 /*JSON{
@@ -424,6 +504,10 @@ has the following properties:
   currently supported).
 * `savedSsid` - the SSID to connect to automatically at boot time, null if none.
 
+```
+var d = require("Wifi").getDetails();
+if (d.status == "connected") print("Connected to", d.ssid, "RSSI", d.rssi);
+```
 */
 
 /*JSON{
@@ -453,6 +537,10 @@ has the following properties:
 * `savedSsid` - the SSID to broadcast automatically at boot time, null if the
   access point is to be disabled at boot.
 
+```
+var d = require("Wifi").getAPDetails();
+print(d.stations.length, "devices are connected to our access point");
+```
 */
 
 /*JSON{
@@ -479,6 +567,12 @@ boot. The saved configuration includes:
 * powersave setting
 * DHCP hostname
 
+```
+var wifi = require("Wifi");
+wifi.connect("my-ssid", {password:"my-password"}, function(err) {
+  if (!err) wifi.save(); // reconnect automatically after a reboot
+});
+```
 */
 
 /*JSON{
@@ -489,6 +583,10 @@ boot. The saved configuration includes:
   "#if" : "defined(ESP32) || defined(ESP8266)"
 }
 Restores the saved Wifi configuration from flash. See `Wifi.save()`.
+
+```
+require("Wifi").restore(); // apply the configuration saved with Wifi.save()
+```
 */
 
 /*JSON{
@@ -509,6 +607,12 @@ Return the station IP information in an object as follows:
 * mac - The MAC address as string of the form 00:00:00:00:00:00
 
 Note that the `ip`, `netmask`, and `gw` fields are omitted if no connection is established:
+
+```
+var wifi = require("Wifi");
+print("IP address is", wifi.getIP().ip);
+print("MAC address is", wifi.getIP().mac);
+```
 */
 
 /*JSON{
@@ -528,6 +632,9 @@ Return the access point IP information in an object which contains:
 * gw - The network gateway as string
 * mac - The MAC address as string of the form 00:00:00:00:00:00
 
+```
+print("Access point IP is", require("Wifi").getAPIP().ip); // eg. 192.168.4.1
+```
 */
 
 /*JSON{
@@ -546,6 +653,11 @@ argument. If the lookup fails, the callback is invoked with a null argument.
 **Note:** only a single hostname lookup can be made at a time, concurrent
 lookups are not supported.
 
+```
+require("Wifi").getHostByName("www.espruino.com", function(ip) {
+  print(ip); // the IP address as an integer, or null on failure
+});
+```
 */
 
 /*JSON{
@@ -561,6 +673,10 @@ lookups are not supported.
 }
 Returns the hostname announced to the DHCP server and broadcast via mDNS when
 connecting to an access point.
+
+```
+require("Wifi").getHostname() // e.g. returns "espruino"
+```
 */
 
 /*JSON{
@@ -580,6 +696,12 @@ access point and may be forwarded into DNS as hostname.local. If a DHCP lease
 currently exists changing the hostname will cause a disconnect and reconnect in
 order to transmit the change to the DHCP server. The mDNS announcement also
 includes an announcement for the "espruino" service.
+
+```
+var wifi = require("Wifi");
+wifi.setHostname("mydevice"); // the device may be visible as mydevice.local
+wifi.connect("my-ssid", {password:"my-password"});
+```
 */
 
 /*JSON{
@@ -599,6 +721,10 @@ an offset to UTC and doesn't handle daylight savings time. The interval
 determines how often the time server is queried and Espruino's time is
 synchronized. The initial synchronization occurs asynchronously after setSNTP
 returns.
+
+```
+require("Wifi").setSNTP("us.pool.ntp.org", 0); // keep the clock in sync, UTC
+```
 */
 
 
@@ -620,6 +746,11 @@ The `settings` object must contain the following properties.
 * `gw` The network gateway as string (e.g. "192.168.5.1")
 * `netmask` The interface netmask as string (e.g. "255.255.255.0")
 
+```
+require("Wifi").setIP({ip:"192.168.1.100", gw:"192.168.1.1", netmask:"255.255.255.0"}, function(err) {
+  if (err) print("Error:", err);
+});
+```
 */
 
 /*JSON{
@@ -638,6 +769,12 @@ The `settings` object must contain the following properties.
 * `ip` IP address as string (e.g. "192.168.5.100")
 * `gw` The network gateway as string (e.g. "192.168.5.1")
 * `netmask` The interface netmask as string (e.g. "255.255.255.0")
+
+```
+require("Wifi").setAPIP({ip:"192.168.5.1", gw:"192.168.5.1", netmask:"255.255.255.0"}, function(err) {
+  if (err) print("Error:", err);
+});
+```
 */
 
 
@@ -656,6 +793,12 @@ The `settings` object must contain the following properties.
 }
 Issues a ping to the given host, and calls a callback with the time when the
 ping is received.
+
+```
+require("Wifi").ping("192.168.1.1", function(time) {
+  print("Ping took", time, "ms");
+});
+```
 */
 
 /*JSON{
@@ -675,4 +818,11 @@ Switch to using a higher communication speed with the WiFi module.
 * `false` = 115200
 * `1843200` (or any number) = use a specific baud rate. * e.g.
 `wifi.turbo(true,callback)` or `wifi.turbo(1843200,callback)`
+
+```
+// Espruino WiFi: talk to the WiFi module at 921600 baud
+require("Wifi").turbo(true, function() {
+  print("Turbo mode on");
+});
+```
 */

@@ -162,6 +162,13 @@ Accelerometer data available with `{x,y,z,diff,mag}` object as a parameter.
 * `mag` is the magnitude of the acceleration in `g`
 
 You can also retrieve the most recent reading with `Bangle.getAccel()`.
+
+```
+Bangle.on('accel', function(acc) {
+  // acc = {x,y,z,diff,mag}
+  if (acc.diff > 0.5) print("Big movement!");
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -171,6 +178,12 @@ You can also retrieve the most recent reading with `Bangle.getAccel()`.
   "ifdef" : "BANGLEJS"
 }
 Called whenever a step is detected by Bangle.js's pedometer.
+
+```
+Bangle.on('step', function(steps) {
+  print("Steps since reset:", steps);
+});
+```
  */
 /*TYPESCRIPT
 type HealthStatus = {
@@ -190,6 +203,13 @@ type HealthStatus = {
 }
 See `Bangle.getHealthStatus()` for more information. This is used for health
 tracking to allow Bangle.js to record historical exercise data.
+
+```
+Bangle.on('health', function(info) {
+  // called every 10 minutes
+  print("Steps:", info.steps, "BPM:", info.bpm, "Movement:", info.movement);
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -199,6 +219,12 @@ tracking to allow Bangle.js to record historical exercise data.
   "ifdef" : "BANGLEJS"
 }
 Has the watch been moved so that it is face-up, or not face up?
+
+```
+Bangle.on('faceUp', function(up) {
+  print(up ? "Face up" : "Not face up");
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -210,6 +236,12 @@ This event happens when the watch has been twisted around it's axis - for
 instance as if it was rotated so someone could look at the time.
 
 To tweak when this happens, see the `twist*` options in `Bangle.setOptions()`
+
+```
+Bangle.on('twist', function() {
+  print("Watch was twisted");
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -219,6 +251,12 @@ To tweak when this happens, see the `twist*` options in `Bangle.setOptions()`
   "ifdef" : "BANGLEJS"
 }
 Is the battery charging or not?
+
+```
+Bangle.on('charging', function(charging) {
+  if (charging) Bangle.buzz();
+});
+```
  */
 /*TYPESCRIPT
 type CompassData = {
@@ -254,6 +292,14 @@ still expect an inverted value.
 To get this event you must turn the compass on with `Bangle.setCompassPower(1)`.
 
 You can also retrieve the most recent reading with `Bangle.getCompass()`.
+
+```
+Bangle.setCompassPower(1);
+Bangle.on('mag', function(mag) {
+  // mag = {x,y,z,dx,dy,dz,heading}
+  if (!isNaN(mag.heading)) print("Heading", mag.heading.toFixed(0));
+});
+```
  */
 /*JSON{
   "type" : "event",
@@ -269,6 +315,14 @@ You can also retrieve the most recent reading with `Bangle.getCompass()`.
 Raw NMEA GPS / u-blox data messages received as a string
 
 To get this event you must turn the GPS on with `Bangle.setGPSPower(1)`.
+
+```
+Bangle.setGPSPower(1);
+Bangle.on('GPS-raw', print); // print raw NMEA data
+setTimeout(function() {
+  Bangle.removeAllListeners('GPS-raw');
+}, 1000);
+```
  */
 /*TYPESCRIPT
 type GPSFix = {
@@ -368,6 +422,13 @@ To get it you need to turn the HRM on with `Bangle.setHRMPower(1)` and also set 
 
 It is also possible to poke registers with `Bangle.hrmWr` to increase the poll rate if needed. See https://banglejs.com/apps/?id=flashcount for an example of this.
 
+```
+Bangle.setHRMPower(1);
+Bangle.setOptions({hrmPushEnv:true}); // needed to get HRM-env events
+Bangle.on('HRM-env', function(env) {
+  print("Ambient light", env);
+});
+```
  */
 /*TYPESCRIPT
 type PressureData = {
@@ -388,6 +449,12 @@ When `Bangle.setBarometerPower(true)` is called, this event is fired containing
 barometer readings.
 
 Same format as `Bangle.getPressure()`
+
+```
+Bangle.setBarometerPower(true);
+Bangle.on('pressure', print);
+// prints { "temperature": 23.14, "pressure": 1005.79, "altitude": 62.21 }
+```
 */
 /*JSON{
   "type" : "event",
@@ -398,6 +465,24 @@ Same format as `Bangle.getPressure()`
 }
 Has the screen been turned on or off? Can be used to stop tasks that are no
 longer useful if nothing is displayed. Also see `Bangle.isLCDOn()`
+
+```
+var drawInterval;
+function draw() { g.clear().drawString(Date(), 10, 10); }
+Bangle.on('lcdPower', function(on) {
+  if (on) { // screen on - draw now, and every second
+    draw();
+    if (!drawInterval) drawInterval = setInterval(draw, 1000);
+  } else { // screen off - stop drawing to save power
+    if (drawInterval) clearInterval(drawInterval);
+    drawInterval = undefined;
+  }
+});
+```
+
+**Note:** This is mostly only useful for Bangle.js 1. On Bangle.js 2 and later
+the screen is always on because it draws very little power, so this event shouldn't
+be called. Consider using the `"backlight"` event.
 */
 /*JSON{
   "type" : "event",
@@ -408,6 +493,12 @@ longer useful if nothing is displayed. Also see `Bangle.isLCDOn()`
 }
 Has the backlight been turned on or off? Can be used to stop tasks that are no
 longer useful if want to see in sun screen only. Also see `Bangle.isBacklightOn()`
+
+```
+Bangle.on('backlight', function(on) {
+  print("Backlight is", on ? "on" : "off");
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -420,6 +511,12 @@ longer useful if want to see in sun screen only. Also see `Bangle.isBacklightOn(
   "ifdef" : "BANGLEJS"
 }
 Has the screen been locked? Also see `Bangle.isLocked()`
+
+```
+Bangle.on('lock', function(locked, reason) {
+  print(locked ? "Locked" : "Unlocked", "because of", reason);
+});
+```
 */
 /*TYPESCRIPT
 type TapAxis = -2 | -1 | 0 | 1 | 2;
@@ -456,6 +553,12 @@ tapped in).
   "typescript" : "on(event: \"gesture\", callback: (xyz: Int8Array) => void): void;"
 }
 Emitted when a 'gesture' (fast movement) is detected
+
+```
+Bangle.on('gesture', function(xyz) {
+  print("Gesture with", xyz.length/3, "samples");
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -471,6 +574,13 @@ in storage in the `".tfmodel"` file.
 
 If a `".tfnames"` file is specified as a comma-separated list of names, it will
 be used to decode `gesture` from a number into a string.
+
+```
+// needs a TensorFlow model in the '.tfmodel' file
+Bangle.on('aiGesture', function(gesture, weights) {
+  E.showMessage(gesture);
+});
+```
 */
 /*TYPESCRIPT
 type SwipeCallback = (directionLR: -1 | 0 | 1, directionUD?: -1 | 0 | 1) => void;
@@ -489,6 +599,15 @@ left->right, right->left, down->up or up->down)
 
 Bangle.js 1 is only capable of detecting left/right swipes as it only contains a
 2 zone touchscreen.
+
+```
+Bangle.on('swipe', function(directionLR, directionUD) {
+  if (directionLR == -1) print("Swiped left");
+  if (directionLR == 1) print("Swiped right");
+  if (directionUD == -1) print("Swiped up");
+  if (directionUD == 1) print("Swiped down");
+});
+```
 */
 /*TYPESCRIPT
 type TouchCallbackXY = { x: number, y: number, type: 0 | 2 };
@@ -506,6 +625,12 @@ type TouchCallback = (button?: number, xy?: TouchCallbackXY) => void;
   "typescript" : "on(event: \"touch\", callback: TouchCallback): void;"
 }
 Emitted when the touchscreen is pressed
+
+```
+Bangle.on('touch', function(button, xy) {
+  print("Touched at", xy.x, xy.y);
+});
+```
 */
 /*TYPESCRIPT
 type DragCallback = (event: {
@@ -531,6 +656,13 @@ coordinates are arranged such that they align with the LCD's pixels, if your
 finger goes towards the edge of the screen, `x` and `y` could end up larger than
 175 (the screen's maximum pixel coordinates) or smaller than 0. Coordinates from
 the `touch` event are clipped.
+
+```
+// draw on the screen with your finger
+Bangle.on('drag', function(e) {
+  if (e.b) g.fillRect(e.x-2, e.y-2, e.x+2, e.y+2);
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -574,6 +706,12 @@ Bangle.on('stroke',o=>{
 Emitted at midnight (at the point the `day` health info is reset to 0).
 
 Can be used for housekeeping tasks that don't want to be run during the day.
+
+```
+Bangle.on('midnight', function() {
+  require("Storage").erase("today.json"); // reset daily data
+});
+```
 */
 
 #define ACCEL_HISTORY_LEN 50 ///< Number of samples of accelerometer history
@@ -2363,6 +2501,10 @@ at full power.
 
 In 2v21 and earlier, this function would erroneously turn the LCD backlight on. 2v22 and later
 fix this, and if you want the backlight on your should use `Bangle.setLCDPowerBacklight()`
+
+```
+Bangle.setLCDBrightness(0.5); // half brightness, saving power
+```
 */
 void jswrap_banglejs_setLCDBrightness(JsVarFloat v) {
   int b = (int)(v*256 + 0.5);
@@ -2417,6 +2559,13 @@ This function can be used to change the way graphics is handled on Bangle.js.
 * `Bangle.setLCDMode("176x176")` - make the drawable area 176x176 for
 compatibility with Bangle.js 2 (this has no effect on Bangle.js 2)
 
+```
+// Bangle.js 1 only
+Bangle.setLCDMode("doublebuffered");
+g.clear().drawString("Hello", 10, 10);
+g.flip(); // must be called to show what was drawn
+Bangle.setLCDMode(); // back to the normal unbuffered mode
+```
 */
 void jswrap_banglejs_setLCDMode(JsVar *mode) {
 #ifdef LCD_CONTROLLER_ST7789_8BIT
@@ -2521,6 +2670,10 @@ void jswrap_banglejs_setLCDMode(JsVar *mode) {
 The current LCD mode.
 
 See `Bangle.setLCDMode` for examples.
+
+```
+Bangle.getLCDMode() // e.g. returns "direct"
+```
 */
 JsVar *jswrap_banglejs_getLCDMode() {
   const char *name = "direct";
@@ -2699,6 +2852,11 @@ configuration). It'll turn off automatically after the given timeout.
 **Note:** This function also sets the Backlight and Lock timeout (the time at
 which the touchscreen/buttons start being ignored). To set both separately, use
 `Bangle.setOptions`
+
+```
+Bangle.setLCDTimeout(30); // turn the screen off after 30 seconds
+Bangle.setLCDTimeout(0); // or never turn it off automatically
+```
 */
 void jswrap_banglejs_setLCDTimeout(JsVarFloat timeout) {
 #ifdef DICKENS
@@ -2731,6 +2889,10 @@ than 1000ms, but values up to 4000ms are allowed.
 Calling this will set `Bangle.setOptions({powerSave: false})` - disabling the
 dynamic adjustment of poll interval to save battery power when Bangle.js is
 stationary.
+
+```
+Bangle.setPollInterval(800); // poll sensors at 1.25Hz to save power
+```
 */
 void jswrap_banglejs_setPollInterval(JsVarFloat interval) {
   if (!isfinite(interval) || interval<10 || interval>ACCEL_POLL_INTERVAL_MAX) {
@@ -2850,6 +3012,13 @@ call `E.kickWatchdog()` from your code or the watch will reset after ~5 seconds.
 
 Where accelerations are used they are in internal units, where `8192 = 1g`
 
+```
+Bangle.setOptions({
+  wakeOnTwist: false, // don't turn the screen on when the watch is twisted
+  lockTimeout: 20000, // lock the screen after 20 seconds
+  btnLoadTimeout: 3000 // button must be held for 3 seconds to reload
+});
+```
 */
 JsVar * _jswrap_banglejs_setOptions(JsVar *options, bool createObject) {
   bool wakeOnBTN1 = bangleFlags&JSBF_WAKEON_BTN1;
@@ -2996,6 +3165,11 @@ void jswrap_banglejs_setOptions(JsVar *options) {
     "typescript" : "getOptions(): BangleOptions;"
 }
 Return the current state of options as set by `Bangle.setOptions`
+
+```
+var o = Bangle.getOptions();
+print("Screen locks after", o.lockTimeout/1000, "seconds");
+```
 */
 JsVar *jswrap_banglejs_getOptions() {
   return _jswrap_banglejs_setOptions(NULL, true);
@@ -3012,6 +3186,10 @@ JsVar *jswrap_banglejs_getOptions() {
 Also see the `Bangle.lcdPower` event
 
 You can use `Bangle.setLCDPower` to turn on the LCD (on Bangle.js 2 the LCD is normally on, and draws very little power so can be left on).
+
+```
+if (Bangle.isLCDOn()) draw(); // only draw if the screen is on
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isLCDOn() {
@@ -3029,6 +3207,10 @@ int jswrap_banglejs_isLCDOn() {
 Also see the `Bangle.backlight` event
 
 You can use `Bangle.setLCDPowerBacklight` to turn on the LCD backlight.
+
+```
+Bangle.isBacklightOn() // e.g. returns true
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isBacklightOn() {
@@ -3047,6 +3229,10 @@ int jswrap_banglejs_isBacklightOn() {
 }
 This function can be used to lock or unlock Bangle.js (e.g. whether buttons and
 touchscreen work or not)
+
+```
+Bangle.setLocked(false); // unlock - buttons and touchscreen will work
+```
 */
 void _jswrap_banglejs_setLocked(bool isLocked, const char *reason) {
 #if defined(TOUCH_I2C)
@@ -3091,6 +3277,10 @@ void jswrap_banglejs_setLocked(bool isLocked) {
     "ifdef" : "BANGLEJS"
 }
 Also see the `Bangle.lock` event
+
+```
+if (!Bangle.isLocked()) print("Unlocked - touchscreen is active");
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isLocked() {
@@ -3105,6 +3295,9 @@ int jswrap_banglejs_isLocked() {
     "return" : ["bool","Is the battery charging or not?"],
     "ifdef" : "BANGLEJS"
 }
+```
+print(Bangle.isCharging() ? "Charging" : "Not charging");
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isCharging() {
@@ -3243,6 +3436,11 @@ bool jswrap_banglejs_setHRMPower(bool isOn, JsVar *appId) {
 Is the Heart rate monitor powered?
 
 Set power with `Bangle.setHRMPower(...);`
+
+```
+Bangle.setHRMPower(1, "myapp");
+Bangle.isHRMOn() // returns true
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isHRMOn() {
@@ -3322,6 +3520,11 @@ bool jswrap_banglejs_setGPSPower(bool isOn, JsVar *appId) {
 Is the GPS powered?
 
 Set power with `Bangle.setGPSPower(...);`
+
+```
+Bangle.setGPSPower(1, "myapp");
+Bangle.isGPSOn() // returns true
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isGPSOn() {
@@ -3340,6 +3543,11 @@ int jswrap_banglejs_isGPSOn() {
 Get the last available GPS fix info (or `undefined` if GPS is off).
 
 The fix info received is the same as you'd get from the `Bangle.GPS` event.
+
+```
+var fix = Bangle.getGPSFix();
+if (fix && fix.fix) print("Location:", fix.lat, fix.lon);
+```
 */
 JsVar *jswrap_banglejs_getGPSFix() {
 #ifdef GPS_PIN_RX
@@ -3525,6 +3733,11 @@ bool jswrap_banglejs_setCompassPower(bool isOn, JsVar *appId) {
 Is the compass powered?
 
 Set power with `Bangle.setCompassPower(...);`
+
+```
+Bangle.setCompassPower(1, "myapp");
+Bangle.isCompassOn() // returns true
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isCompassOn() {
@@ -3541,6 +3754,10 @@ int jswrap_banglejs_isCompassOn() {
 }
 Resets the compass minimum/maximum values. Can be used if the compass isn't
 providing a reliable heading any more.
+
+```
+Bangle.resetCompass(); // then rotate the watch through 360 degrees to recalibrate
+```
 */
 void jswrap_banglejs_resetCompass() {
 #ifdef MAG_I2C
@@ -3573,6 +3790,13 @@ Set the power to the barometer IC. Once enabled, `Bangle.pressure` events are
 fired each time a new barometer reading is available.
 
 When on, the barometer draws roughly 50uA
+
+```
+Bangle.setBarometerPower(true, "myapp");
+Bangle.on('pressure', function(e) {
+  print("Altitude", e.altitude.toFixed(1), "m");
+});
+```
 */
 bool jswrap_banglejs_setBarometerPower(bool isOn, JsVar *appId) {
 #ifdef PRESSURE_DEVICE
@@ -3666,6 +3890,11 @@ bool jswrap_banglejs_setBarometerPower(bool isOn, JsVar *appId) {
 Is the Barometer powered?
 
 Set power with `Bangle.setBarometerPower(...);`
+
+```
+Bangle.setBarometerPower(true, "myapp");
+Bangle.isBarometerOn() // returns true
+```
 */
 // emscripten bug means we can't use 'bool' as return value here!
 int jswrap_banglejs_isBarometerOn() {
@@ -3681,6 +3910,10 @@ int jswrap_banglejs_isBarometerOn() {
     "ifdef" : "BANGLEJS"
 }
 Returns the current amount of steps recorded by the step counter
+
+```
+print("Steps:", Bangle.getStepCount());
+```
 */
 int jswrap_banglejs_getStepCount() {
   return stepCounter;
@@ -3697,6 +3930,10 @@ int jswrap_banglejs_getStepCount() {
     "ifdef" : "BANGLEJS"
 }
 Sets the current value of the step counter
+
+```
+Bangle.setStepCount(0); // reset the step counter
+```
 */
 void jswrap_banglejs_setStepCount(JsVarInt count) {
   stepCounter = count;
@@ -3725,7 +3962,14 @@ Returns an `{x,y,z,dx,dy,dz,heading}` object
 a fix in the bootloader which will apply a fix for those headings, but old apps may
 still expect an inverted value.
 
-To get this event you must turn the compass on with `Bangle.setCompassPower(1)`.*/
+To get this event you must turn the compass on with `Bangle.setCompassPower(1)`.
+
+```
+Bangle.setCompassPower(1);
+var c = Bangle.getCompass(); // {x,y,z,dx,dy,dz,heading}
+print("Heading", c.heading);
+```
+*/
 JsVar *jswrap_banglejs_getCompass() {
 #ifdef MAG_I2C
   JsVar *o = jsvNewObject();
@@ -3775,6 +4019,11 @@ Get the most recent accelerometer reading. Data is in the same format as the
   comparing vectors, not magnitudes)
 * `td` is the elapsed
 * `mag` is the magnitude of the acceleration in `g`
+
+```
+var a = Bangle.getAccel(); // {x,y,z,diff,mag}
+var angle = Math.atan2(a.y, a.x) * 180 / Math.PI;
+```
 */
 JsVar *jswrap_banglejs_getAccel() {
   JsVar *o = jsvNewObject();
@@ -3818,6 +4067,10 @@ JsVar *jswrap_banglejs_getAccel() {
 * `bpmMin`/`bpmMax` (2v26+) the minimum/maximum BPM reading from HRM sensor during this period (where confidence is over 90)
 * `activity` (2v26+) the currently assumed activity, one of "UNKNOWN","NOT_WORN","WALKING","EXERCISE"
 
+```
+var h = Bangle.getHealthStatus("day");
+print("Steps today:", h.steps);
+```
 */
 static JsVar *_jswrap_banglejs_getHealthStatusObject(HealthState *health) {
   JsVar *o = jsvNewObject();
@@ -5200,6 +5453,11 @@ so ensure the Bangle is unlocked with `Bangle.setLocked(false)` before trying to
 For example `print(Bangle.touchRd(0xa7).toString(16))` returns the `ChipID` register, which is `0xB4` (CST816S) on older Bangles or `0xB6` (CST816D) on newer ones.
 
 **Note:** On Espruino 2v06 and before this function only returns a number (`cnt` is ignored).
+
+```
+Bangle.setLocked(false); // the touchscreen must be on
+print(Bangle.touchRd(0xa7).toString(16)); // ChipID register, e.g. "b4"
+```
 */
 
 
@@ -5410,6 +5668,12 @@ JsVar *jswrap_banglejs_hrmRd(JsVarInt reg, JsVarInt cnt) {
     "ifdef" : "BANGLEJS_F18"
 }
 Changes a pin state on the IO expander
+
+```
+// Bangle.js 1: turn the heart rate monitor on, and read the raw value
+Bangle.ioWr(0x80, 0);
+var a = analogRead(D29);
+```
 */
 #ifdef BANGLEJS_F18
 void jswrap_banglejs_ioWr(JsVarInt mask, bool on) {
@@ -5641,6 +5905,13 @@ meters from `{lat:0,lon:0}`.
 
 This is the formula used for most online mapping and is a good way to compare
 GPS coordinates to work out the distance between them.
+
+```
+var a = Bangle.project({lat:51.5007, lon:-0.1246});
+var b = Bangle.project({lat:51.5014, lon:-0.1419});
+// distance between two points, in projected units
+var d = Math.sqrt(Math.pow(a.x-b.x, 2) + Math.pow(a.y-b.y, 2));
+```
 */
 JsVar *jswrap_banglejs_project(JsVar *latlong) {
   const double degToRad = PI / 180; // degree to radian conversion
@@ -5689,6 +5960,13 @@ static NO_INLINE void _jswrap_banglejs_setVibration() {
     "ifdef" : "BANGLEJS"
 }
 Use the piezo speaker to Beep for a certain time period and frequency
+
+```
+Bangle.beep(); // 200ms at 4kHz
+Bangle.beep(500, 1000).then(function() { // 500ms at 1kHz
+  print("Done");
+});
+```
 */
 void jswrap_banglejs_beep_callback() {
   beepFreq = 0;
@@ -5751,6 +6029,13 @@ JsVar *jswrap_banglejs_beep(int time, int freq) {
     "ifdef" : "BANGLEJS"
 }
 Use the vibration motor to buzz for a certain time period
+
+```
+Bangle.buzz(); // 200ms at full strength
+Bangle.buzz(100, 0.5).then(function() { // two short, half strength buzzes
+  return Bangle.buzz(100, 0.5);
+});
+```
 */
 void jswrap_banglejs_buzz_callback() {
   buzzAmt = 0;
@@ -5816,6 +6101,9 @@ provide different haptic responses for different event types. Currently used eve
 * `drag` - the touchscreen is dragged enough to trigger an event in `Bangle.setUI` updown/leftright modes.
 * `back` - the back button on the touchscreen has been pressed
 
+```
+Bangle.haptic("touch"); // short buzz, as when the screen is touched
+```
 */
 JsVar *jswrap_banglejs_haptic(JsVar* eventName) {
   if (hapticTime<=0 || jsvIsStringEqual(eventName, "btn"))
@@ -5919,6 +6207,10 @@ static bool _jswrap_banglejs_shouldWake() {
     "ifdef" : "BANGLEJS"
 }
 Turn Bangle.js off. It can only be woken by pressing BTN1.
+
+```
+Bangle.off(); // turn off - press the button to turn back on
+```
 */
 void jswrap_banglejs_off() {
 #ifdef NRF52_SERIES
@@ -5943,6 +6235,10 @@ void jswrap_banglejs_off() {
 }
 Turn Bangle.js (mostly) off, but keep the CPU in sleep mode until BTN1 is
 pressed to preserve the RTC (current time).
+
+```
+Bangle.softOff(); // mostly off, but keep the time
+```
 */
 void jswrap_banglejs_softOff() {
 #ifdef NRF52_SERIES
@@ -5988,6 +6284,11 @@ void jswrap_banglejs_softOff() {
 
 * On platforms with an LCD of >=8bpp this is 222 x 104 x 2 bits
 * Otherwise it's 119 x 56 x 1 bits
+
+```
+g.clear();
+g.drawImage(Bangle.getLogo(), 0, 0);
+```
 */
 JsVar *jswrap_banglejs_getLogo() {
 #if LCD_BPP>=8
@@ -6134,6 +6435,12 @@ application if you want any on-screen widgets to be loaded.
 
 They will be loaded into a global `WIDGETS` array, and can be rendered with
 `Bangle.drawWidgets`.
+
+```
+g.clear();
+Bangle.loadWidgets();
+Bangle.drawWidgets();
+```
 */
 /*JSON{
     "type" : "staticmethod",
@@ -6146,6 +6453,12 @@ Draw any onscreen widgets that were loaded with `Bangle.loadWidgets()`.
 
 Widgets should redraw themselves when something changes - you'll only need to
 call drawWidgets if you decide to clear the entire screen with `g.clear()`.
+
+```
+Bangle.loadWidgets();
+g.clear(); // clearing the screen also clears the widgets...
+Bangle.drawWidgets(); // ...so draw them again
+```
 */
 /*JSON{
     "type" : "staticmethod", "class" : "Bangle", "name" : "drawWidgets", "patch":true,
@@ -6169,6 +6482,10 @@ call drawWidgets if you decide to clear the entire screen with `g.clear()`.
 }
 Load the Bangle.js app launcher, which will allow the user to select an
 application to launch.
+
+```
+setWatch(Bangle.showLauncher, BTN, {edge:"falling"});
+```
 */
 
 /*JSON{
@@ -6179,6 +6496,10 @@ application to launch.
     "ifdef" : "BANGLEJS"
 }
 Load the Bangle.js clock - this has the same effect as calling `Bangle.load()`.
+
+```
+Bangle.showClock(); // go back to the clock
+```
 */
 
 /*JSON{
@@ -6214,6 +6535,10 @@ and display a `TEST PASS` screen for 60 minutes, after which it will turn off.
 
 You can enter this menu by restarting your Bangle while holding down the button,
 then choosing `Test` from the recovery menu.
+
+```
+Bangle.showTestScreen();
+```
 */
 
 /*JSON{
@@ -6243,6 +6568,11 @@ when using `Bangle.load()` with `Bangle.setUI({..., remove:...})`
 as if your remove handler doesn't completely clean up after your app,
 memory leaks or other issues could occur - see `Bangle.setUI` for more
 information.
+
+```
+Bangle.load("myapp.app.js"); // load an app (fast, if possible)
+Bangle.load(); // or load the clock
+```
 */
 
 /*JSON{
@@ -6751,6 +7081,10 @@ remove any pairing data from flash memory.
 
 This is only available on Bangle.js 2.0. On Bangle.js 1.0 you need to use
 `Install Default Apps` under the `More...` tab of http://banglejs.com/apps
+
+```
+Bangle.factoryReset(); // erase all apps and data and reboot
+```
 */
 extern void ble_app_error_handler(uint32_t error_code, uint32_t line_num, const uint8_t * p_file_name);
 void jswrap_banglejs_factoryReset(bool noReboot) {
@@ -6772,6 +7106,10 @@ void jswrap_banglejs_factoryReset(bool noReboot) {
 }
 This displays the loading screen on Bangle.js. It is called automatically
 when an app is loaded with `load()` or `Bangle.load()`, but can be called manually
+
+```
+Bangle.showLoadingScreen();
+```
 */
 void jswrap_banglejs_showLoadingScreen() {
   // Check for a '.loading' file

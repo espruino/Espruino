@@ -54,6 +54,10 @@ Class containing utility functions for the
   "generate" : "jswrap_ESP8266_reboot"
 }
 Perform a hardware reset/reboot of the esp8266.
+
+```
+require("ESP8266").reboot();
+```
 */
 void jswrap_ESP8266_reboot() {
   jshReboot();
@@ -83,6 +87,9 @@ function returns this information in an object with the following fields:
 * `excvaddr`: address being accessed
 * `depc`: (?)
 
+```
+print("Last reset:", require("ESP8266").getResetInfo().reason); // eg. "power on"
+```
 */
 JsVar *jswrap_ESP8266_getResetInfo() {
   struct rst_info* info = system_get_rst_info();
@@ -132,6 +139,12 @@ void jswrap_ESP8266_logDebug(bool enable) {
 }
 Set the debug logging mode. It can be disabled (which frees ~1.2KB of heap),
 enabled in-memory only, or in-memory and output to a UART.
+
+```
+var esp = require("ESP8266");
+esp.setLog(1); // log to memory only
+esp.printLog(); // print the log
+```
  */
 void jswrap_ESP8266_setLog(int mode) {
   os_printf("ESP8266 setLog, mode=%d\n", mode);
@@ -146,6 +159,10 @@ void jswrap_ESP8266_setLog(int mode) {
   "generate" : "jswrap_ESP8266_printLog"
 }
 Prints the contents of the debug log to the console.
+
+```
+require("ESP8266").printLog();
+```
  */
 void jswrap_ESP8266_printLog() {
   JsVar *line = esp8266_logGetLine();
@@ -166,6 +183,10 @@ void jswrap_ESP8266_printLog() {
   "returns"  : "String with one line from the log, up to 128 characters long"
 }
 Returns one line from the log or up to 128 characters.
+
+```
+var line = require("ESP8266").readLog();
+```
  */
 
 //===== ESP8266.dumpSocketInfo
@@ -231,6 +252,10 @@ following fields:
 * `flashKB` - Configured flash size in KB as integer
 * `flashChip` - Type of flash chip as string with manufacturer & chip, ex: `'0xEF 0x4016'`
 
+```
+var s = require("ESP8266").getState();
+print("Free heap", s.freeHeap, "bytes, CPU", s.cpuFrequency, "MHz");
+```
 */
 JsVar *jswrap_ESP8266_getState() {
   // Create a new variable and populate it with the properties of the ESP8266 that we
@@ -308,7 +333,11 @@ uint32_t crc32(uint8_t *buf, uint32_t len) {
  "params"   : [
    ["arrayOfData", "JsVar", "Array of data to CRC"]
  ]
-}*/
+}
+```
+require("ESP8266").crc32([1,2,3])
+```
+*/
 JsVar *jswrap_ESP8266_crc32(JsVar *jsData) {
   if (!jsvIsArray(jsData)) {
     jsExceptionHere(JSET_ERROR, "Data must be an array");
@@ -381,6 +410,9 @@ on. *All contents of RAM will be lost*. Connect GPIO 16 to RST to enable wakeup.
 **Special:** 0 microseconds cause sleep forever until external wakeup RST pull
 down occurs.
 
+```
+require("ESP8266").deepSleep(10000000, 2); // sleep for 10 seconds (GPIO16 must be connected to RST)
+```
 */
 void   jswrap_ESP8266_deepSleep(JsVar *jsMicros, JsVar *jsOption) {
   if (!jsvIsInt(jsMicros)) {

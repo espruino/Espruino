@@ -95,6 +95,10 @@ JsVar *jswrap_array_constructor(JsVar *args) {
   "typescript" : "toString(): string;"
 }
 Convert the Array to a string
+
+```
+[1,2,3].toString() // returns "1,2,3"
+```
  */
 
 /*JSON{
@@ -106,6 +110,13 @@ Convert the Array to a string
   "typescript" : "length: number;"
 }
 Find the length of the array
+
+```
+var a = [1,2,3];
+a.length // returns 3
+a.push(4);
+a.length // returns 4
+```
  */
 
 /*JSON{

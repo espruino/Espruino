@@ -73,6 +73,11 @@ Valid atten values are:
 * 1 - measurable input voltage range is 100 mV ~ 1250 mV (ADC_ATTEN_DB_2_5).
 * 2 - measurable input voltage range is 150 mV ~ 1750 mV (ADC_ATTEN_DB_6).
 * 3 - measurable input voltage range is 150 mV ~ 2450 mV (ADC_ATTEN_DB_12).
+
+```
+ESP32.setAtten(D34, 3); // measure up to ~2.45v on D34
+print(analogRead(D34));
+```
 */
 void jswrap_ESP32_setAtten(Pin pin,int atten){
   if (!jshIsPinValid(pin)) {
@@ -94,6 +99,10 @@ void jswrap_ESP32_setAtten(Pin pin,int atten){
   "generate" : "jswrap_ESP32_reboot"
 }
 Perform a hardware reset/reboot of the ESP32.
+
+```
+ESP32.reboot(); // hardware reset
+```
 */
 void jswrap_ESP32_reboot() {
   jshReboot();
@@ -228,6 +237,10 @@ void jswrap_ESP32_deepSleep(JsVar *us) {
 Put device in deepsleep state until interrupted by pin "pin".
 On ESP32-C3, valid wakeup pins are GPIO 0–5 (e.g. `D3` for the power button).
 On other ESP32 variants, pins must be [RTC GPIOs](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/gpio.html#gpio-summary).
+
+```
+ESP32.deepSleepExt0(D0, 0); // sleep until D0 is pulled low (eg. a button)
+```
 */
 void jswrap_ESP32_deepSleep_ext0(Pin pin, int level) {
   _jswrap_ESP32_deepSleep_ext0(pin, level);
@@ -254,6 +267,10 @@ Valid modes are:
 
 On ESP32-C3, valid wakeup pins are GPIO 0–5.
 On other ESP32 variants, pins must be [RTC GPIOs](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/gpio.html#gpio-summary).
+
+```
+ESP32.deepSleepExt1([D32, D33], 1); // sleep until D32 or D33 goes high
+```
 */
 void jswrap_ESP32_deepSleep_ext1(JsVar *pinVar, JsVarInt mode) {
   _jswrap_ESP32_deepSleep_ext1(pinVar, mode);
@@ -280,6 +297,9 @@ Possible causes include:
 * `7: ESP_SLEEP_WAKEUP_GPIO` - Wakeup caused by GPIO (light sleep only)
 * `8: ESP_SLEEP_WAKEUP_UART` - Wakeup caused by UART (light sleep only)
 
+```
+if (ESP32.getWakeupCause() == 2) print("Woken by a pin (EXT0)");
+```
 */
 int jswrap_ESP32_getWakeupCause() {
   return esp_sleep_get_wakeup_cause();
@@ -294,6 +314,11 @@ int jswrap_ESP32_getWakeupCause() {
   "return"   : ["pin", "The Pin that caused the ESP32's wakeup from sleep, or undefined"]
 }
 Returns the pin responsible for the wakeup, or `undefined` if none.
+
+```
+var pin = ESP32.getWakeupPin();
+if (pin) print("Woken up by", pin);
+```
 */
 Pin jswrap_ESP32_getWakeupPin() {
 #ifdef CONFIG_IDF_TARGET_ESP32C3
@@ -330,6 +355,12 @@ chip on connect (DTR toggle) if you need to verify RAM was preserved.
 
 Stopping WiFi/BLE with `ESP32.enableWifi(false)` and `ESP32.enableBLE(false)`
 before sleeping reduces power draw significantly.
+
+```
+print("Sleeping...");
+ESP32.lightSleep(5000); // sleep for 5 seconds - JS state is kept
+print("Awake again");
+```
 */
 void jswrap_ESP32_lightSleep(JsVarInt ms) {
   if (ms <= 0) return;
@@ -411,6 +442,10 @@ following fields:
 * `embeddedFlash` - True if flash memory is embedded within the SoC die
 * `largestBlock` - Maximum block size that can be allocated (due to fragmentation)
 
+```
+var s = ESP32.getState();
+print("Free heap", s.freeHeap, "bytes, SDK", s.sdkVersion);
+```
 */
 JsVar *jswrap_ESP32_getState() {
   // Create a new variable and populate it with the properties of the ESP32 that we
@@ -478,6 +513,10 @@ void jswrap_ESP32_setBLE_Debug(int level){
 }
 Switches Bluetooth off/on, removes saved code from Flash, resets the board, and
 on restart creates jsVars depending on available heap (actual additional 1800)
+
+```
+ESP32.enableBLE(false); // turn Bluetooth off for more memory (resets the board)
+```
 */
 void jswrap_ESP32_enableBLE(bool enable) { //may be later, we will support BLEenable(ALL/SERVER/CLIENT)
   ESP32_Set_NVS_Status(ESP_NETWORK_BLE,enable);
@@ -497,6 +536,10 @@ void jswrap_ESP32_enableBLE(bool enable) { //may be later, we will support BLEen
 }
 Switches Wifi off/on, removes saved code from Flash, resets the board, and on
 restart creates jsVars depending on available heap (actual additional 3900)
+
+```
+ESP32.enableWifi(false); // turn WiFi off for more memory (resets the board)
+```
 */
 void jswrap_ESP32_enableWifi(bool enable) { //may be later, we will support BLEenable(ALL/SERVER/CLIENT)
   ESP32_Set_NVS_Status(ESP_NETWORK_WIFI,enable);
@@ -523,6 +566,10 @@ If this is the case, you can use this function to mark the currently running ver
  * If set as valid, Espruino will continue running, and the fact that everything is ok is written to flash
  * If set as invalid (false) Espruino will mark itself as not working properly and will reboot. The ESP32 bootloader
  will then start and will load any other partition it can find that is marked as ok.
+
+```
+ESP32.setOTAValid(true); // mark this OTA firmware as working
+```
 */
 void jswrap_ESP32_setOTAValid(bool isValid) {
   if (isValid) esp_ota_mark_app_valid_cancel_rollback();

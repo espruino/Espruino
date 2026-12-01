@@ -46,6 +46,11 @@ them.
   ]
 }
 Create a new String
+
+```
+String(42) // returns "42"
+String([1,2]) // returns "1,2"
+```
  */
 JsVar *jswrap_string_constructor(JsVar *args) {
   if (jsvGetArrayLength(args)==0)
@@ -61,6 +66,10 @@ JsVar *jswrap_string_constructor(JsVar *args) {
   "return" : ["JsVar","The value of the string"]
 }
 Find the length of the string
+
+```
+"Hello".length // returns 5
+```
  */
 
 /*JSON{

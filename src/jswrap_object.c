@@ -50,6 +50,11 @@ This is the built-in class for Functions
   "return" : ["JsVar","An Object"]
 }
 Creates an Object from the supplied argument
+
+```
+new Object() // returns {}
+Object({a:1}) // returns {a:1}
+```
  */
 JsVar *jswrap_object_constructor(JsVar *value) {
   if (jsvIsObject(value) || jsvIsArray(value) || jsvIsFunction(value))
@@ -71,6 +76,12 @@ JsVar *jswrap_object_constructor(JsVar *value) {
   "return" : ["JsVar","The length of the object"]
 }
 Find the length of the object
+
+```
+[1,2,3].length // returns 3
+"Hello".length // returns 5
+new Uint8Array(4).length // returns 4
+```
  */
 JsVar *jswrap_object_length(JsVar *parent) {
   JsVarInt l;
@@ -97,6 +108,10 @@ JsVar *jswrap_object_length(JsVar *parent) {
   "return" : ["JsVar","The primitive value of this object"]
 }
 Returns the primitive value of this object.
+
+```
+new Number(5).valueOf() // returns 5
+```
  */
 JsVar *jswrap_object_valueOf(JsVar *parent) {
   if (!parent) {
@@ -538,6 +553,11 @@ JsVar *jswrap_object_getOwnPropertyDescriptor(JsVar *parent, JsVar *name) {
   "return" : ["JsVar","An object containing all the property descriptors of an object"]
 }
 Get information on all properties in the object (from `Object.getOwnPropertyDescriptor`), or just `{}` if no properties
+
+```
+Object.getOwnPropertyDescriptors({a:1})
+// returns {a:{writable:true, enumerable:true, configurable:true, value:1}}
+```
  */
 JsVar *jswrap_object_getOwnPropertyDescriptors(JsVar *parent) {
   if (!jsvHasChildren(parent)) {

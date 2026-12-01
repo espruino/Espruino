@@ -311,7 +311,14 @@ if both are different, those values are on the output:
 | 1  | 0  | High  | Low   |
 | 1  | 1  | Low   | Low   |
 
-
+```
+Jolt.setDriverMode(0, true); // turn on the driver for H0..H3
+H0.set(); // drive H0 high (H1..H3 left at previous values)
+setTimeout(function() {
+  H0.reset();
+  Jolt.setDriverMode(0, false); // turn the driver off again
+}, 1000);
+```
 */
 
 void jswrap_jolt_setDriverMode(int driver, JsVar *mode) {
@@ -414,6 +421,10 @@ green is a pass.
 
 If the self test fails, it'll set the Jolt.js Bluetooth advertising name to
 `Jolt.js !ERR` where ERR is a 3 letter error code.
+
+```
+Jolt.selfTest() // returns true if everything is ok (nothing must be connected)
+```
 */
 bool _jswrap_jolt_selfTest(bool advertisePassOrFail) {
   unsigned int timeout;

@@ -37,6 +37,11 @@ The filename of the JavaScript that is currently executing.
 If `load` has been called with a filename (eg `load("myfile.js")`) then
 `__FILE__` is set to that filename. Otherwise (eg `load()`) or immediately
 after booting, `__FILE__` is not set.
+
+```
+// in a file loaded with load("myapp.js")
+print("Running", __FILE__); // prints "Running myapp.js"
+```
 *//*Documentation only*/
 
 /*JSON{
@@ -105,6 +110,12 @@ has a full description of each type of error.
 This event will only be emitted when error flag is set. If the error flag was
 already set nothing will be emitted. To clear error flags so that you do get a
 callback each time a flag is set, call `E.getErrorFlags()`.
+
+```
+E.on("errorFlag", function(flags) {
+  print("Espruino error:", flags); // eg. [ "FIFO_FULL" ]
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -215,6 +226,10 @@ devices. If so it'll return NaN.
  to chip. It measures the **die temperature**, so when connected to USB it could
  be reading 10 over degrees C above ambient temperature. When running from
  battery with `setDeepSleep(true)` it is much more accurate though.
+
+```
+print("Temperature is", E.getTemperature().toFixed(1), "C");
+```
 */
 JsVarFloat jswrap_espruino_getTemperature(bool internal) {
 #ifdef PUCKJS
@@ -242,6 +257,10 @@ times and average the results.
 
 While this is implemented on Espruino boards, it may not be implemented on other
 devices. If so it'll return NaN.
+
+```
+var voltage = analogRead(A5) * E.getAnalogVRef(); // the voltage on A5
+```
  */
 
 /*JSON{
@@ -258,6 +277,10 @@ Return the voltage on VDDH input
 voltage reference with the ADC. It will be slightly noisy, so if you need this
 for accurate measurements we'd recommend that you call this function several
 times and average the results.
+
+```
+print("VDDH is", E.getVDDH().toFixed(2), "v");
+```
  */
 
 
@@ -319,6 +342,12 @@ The argument types in `sig` are:
 * `float` - 32 bit floating point (2v21 and later)
 * `Pin` - Espruino 'pin' value (8 bit integer)
 * `JsVar` - Pointer to an Espruino JsVar structure
+
+```
+// Create a function from machine code that returns 254 (thumb code, so add 1 to the address)
+var getConst = E.nativeCall(1, "int()", "\xFE\x20\x70\x47");
+getConst() // returns 254
+```
 */
 JsVar *jswrap_espruino_nativeCall(JsVarInt addr, JsVar *signature, JsVar *data) {
   unsigned int argTypes = 0;
@@ -791,6 +820,13 @@ Kicks a Watchdog timer set up with `E.enableWatchdog(..., false)`. See
 
 **NOTE:** This is only implemented on STM32 and nRF5x devices (all official
 Espruino boards).
+
+```
+E.enableWatchdog(10, false); // 10 second watchdog that must be kicked manually
+setInterval(function() {
+  if (everythingOk) E.kickWatchdog();
+}, 2000);
+```
  */
 void jswrap_espruino_kickWatchdog() {
   jshKickWatchDog();
@@ -809,6 +845,13 @@ void jswrap_espruino_kickWatchdog() {
   ]
 }
 Called when a bit rises or falls above a set level. See `E.setComparator` for setup.
+
+```
+E.setComparator(D31, 8/16); // compare with VDD/2
+E.on("comparator", function(dir) {
+  print(dir); // 1 for up, or -1 for down
+});
+```
 */
 /*JSON{
   "type" : "EV_CUSTOM",
@@ -956,6 +999,11 @@ code.
   file called `ERROR` in Storage (the file is not updated)
 * `onErrorFlash` - (2v27+) when an uncaught error occurs, flash the red LED
   for 200ms (only on devices with a physical LED)
+
+```
+E.getFlags() // e.g. returns {deepSleep:0, pretokenise:0, ...}
+E.getFlags().pretokenise // returns 0
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -972,6 +1020,11 @@ JavaScript code.
 
 Run `E.getFlags()` and check its description for a list of available flags and
 their values.
+
+```
+E.setFlags({pretokenise:1}); // minify code as it is uploaded, saving RAM
+E.getFlags().pretokenise // returns 1
+```
 */
 
 // TODO Improve TypeScript declaration
@@ -1433,6 +1486,11 @@ something that you want to program, but you want some code that is always built 
 To remove boot code that has been saved previously, use `E.setBootCode("")`
 
 **Note:** this removes any code that was previously saved with `save()`
+
+```
+E.setBootCode('print("Hello World")'); // runs at startup (after a reset)
+require("Storage").read(".bootcde") // returns 'print("Hello World")'
+```
 */
 void jswrap_espruino_setBootCode(JsVar *code, bool alwaysExec) {
   if (jsvIsString(code)) code = jsvLockAgain(code);
@@ -1594,6 +1652,10 @@ void jswrap_espruino_setConsole(JsVar *deviceVar, JsVar *options) {
   "typescript" : "getConsole(): string | null"
 }
 Returns the current console device - see `E.setConsole` for more information.
+
+```
+E.getConsole() // e.g. returns "USB" or "Bluetooth"
+```
 */
 JsVar *jswrap_espruino_getConsole() {
   IOEventFlags dev = jsiGetConsoleDevice();
@@ -1682,6 +1744,11 @@ so as to avoid outputting blank lines if memory isn't full.
 * `#` is a normal variable
 * `L` is a locked variable (address used, cannot be moved)
 * `=` represents data in a Flat String (must be contiguous)
+
+```
+E.defrag(); // optionally, try to reduce fragmentation first
+E.dumpFragmentation(); // print a map of memory use
+```
  */
 void jswrap_e_dumpFragmentation() {
   // find last allocated
@@ -1724,6 +1791,10 @@ void jswrap_e_dumpFragmentation() {
 }
 Dumps a comma-separated list of all allocated variables along with the variables
 they link to. Can be used to visualise where memory is used.
+
+```
+E.dumpVariables(); // print all allocated variables in CSV form
+```
  */
 void jswrap_e_dumpVariables() {
   jsiConsolePrintf("ref,size,flags,name,links...\n");
@@ -1793,6 +1864,11 @@ find that chunk.
 
 See `E.dumpFragmentation()` to show a map of the arrangement of variables
 within memory.
+
+```
+var before = process.memory();
+E.defrag();
+```
 */
 
 /*TYPESCRIPT
@@ -1897,6 +1973,13 @@ This functions exists to allow embedded targets to set up peripherals such as
 DMA so that they write directly to JS variables.
 
 See https://www.espruino.com/Internals for more information
+
+```
+var data = new Uint8Array(100);
+var addr = E.getAddressOf(data, true); // the address of the data itself
+if (!addr) throw new Error("Not a Flat String");
+// addr can now be used with peek/poke, DMA, or compiled code
+```
  */
 JsVarInt jswrap_espruino_getAddressOf(JsVar *v, bool flatAddress) {
   if (flatAddress) {
@@ -2076,6 +2159,10 @@ JsVar *jswrap_espruino_lookupNoCase(JsVar *haystack, JsVar *needle, bool returnK
 }
 Get the current interpreter state in a text form such that it can be copied to a
 new device
+
+```
+var code = E.dumpStr(); // the same as dump(), but as a String
+```
  */
 JsVar *jswrap_e_dumpStr() {
   JsVar *result = jsvNewFromEmptyString();
@@ -2118,6 +2205,10 @@ Math.random()==a // returns true
 Unlike 'Math.random()' which uses a pseudo-random number generator, this method
 reads from the internal voltage reference several times, XOR-ing and rotating to
 try and make a relatively random value from the noise in the signal.
+
+```
+var r = E.hwRand() & 0xFF; // random number between 0 and 255
+```
  */
 
 /*JSON{
@@ -2269,6 +2360,12 @@ could conceivably try every password in a dictionary.
 execute arbitrary JavaScript code on the device (e.g., you use `eval` on input
 from unknown sources) or read the device's firmware then they may be able to
 obtain it.
+
+```
+E.setPassword("secret");
+E.lockConsole(); // lock the console now
+// to remove the password later, call E.setPassword() with no arguments
+```
  */
 void jswrap_espruino_setPassword(JsVar *pwd) {
 #ifndef ESPR_NO_PASSWORD
@@ -2287,6 +2384,11 @@ void jswrap_espruino_setPassword(JsVar *pwd) {
 }
 If a password has been set with `E.setPassword()`, this will lock the console so
 the password needs to be entered to unlock it.
+
+```
+E.setPassword("secret");
+E.lockConsole(); // the password must now be entered before the console can be used
+```
 */
 void jswrap_espruino_lockConsole() {
 #ifndef ESPR_NO_PASSWORD
@@ -2480,6 +2582,14 @@ code and an `E.nativeCall` call.
 
 See [the documentation on the Assembler](https://www.espruino.com/Assembler) for
 more information.
+
+```
+var getConst = E.asm("int()", `
+  mov r0, #254
+  bx lr
+`);
+getConst() // returns 254
+```
 */
 void jswrap_espruino_asm(JsVar *callspec, JsVar *args) {
   NOT_USED(callspec);
@@ -2506,6 +2616,17 @@ to be compiled, and is replaced with machine code and an `E.nativeCall` call.
 
 See [the documentation on Inline C](https://www.espruino.com/InlineC) for more
 information and examples.
+
+```
+var c = E.compiledC(`
+// int fibo(int)
+int fibo(int n) {
+  if (n <= 1) return n;
+  return fibo(n-1) + fibo(n-2);
+}
+`);
+c.fibo(10) // returns 55
+```
 */
 void jswrap_espruino_compiledC(JsVar *code) {
   NOT_USED(code);
@@ -2523,6 +2644,10 @@ reset pin had been toggled.
 
 **Note:** This is different to `reset()`, which performs a software reset of
 Espruino (resetting the interpreter and pin states, but not all the hardware)
+
+```
+E.reboot(); // hard reboot, as if the reset button had been pressed
+```
 */
 void jswrap_espruino_reboot() {
 #ifndef EMULATED
@@ -2654,6 +2779,10 @@ percentage as an integer between 0 and 100.
 **Note:** this is an estimation only, based on battery voltage. The temperature
 of the battery (as well as the load being drawn from it at the time
 `E.getBattery` is called) will affect the readings.
+
+```
+print("Battery is at", E.getBattery(), "%");
+```
 */
 JsVarInt jswrap_espruino_getBattery() {
 #if defined(CUSTOM_GETBATTERY)
@@ -2742,6 +2871,11 @@ the high speed oscillator (usually +/- 20 ppm) and a suggested value to be fed
 into `E.setRTCPrescaler(...)` is returned.
 
 See `E.setRTCPrescaler` for more information.
+
+```
+// calibrate the RTC against the high speed oscillator
+E.setRTCPrescaler(E.getRTCPrescaler(true));
+```
  */
 int jswrap_espruino_getRTCPrescaler(bool calibrate) {
 #ifdef STM32
