@@ -68,6 +68,7 @@
             Store all built-in function names in one big string, and have all symbol tables reference that one String. Saves ~500b flash
             Graphics: fix divide errors on corrupt fonts/images, and issue with inbuild palette on some images. Found by @OvOhao (fix #2801, fix #2802, fix #2803)
             Fixed Math.wrap for negative numbers
+            Ensure HTTP server returns correct error messages for basic error codes (eg 404) 
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
