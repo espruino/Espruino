@@ -371,7 +371,7 @@ int jswrap_date_getTimezoneOffset(JsVar *parent) {
   "class" : "Date",
   "name" : "getIsDST",
   "generate" : "jswrap_date_getIsDST",
-  "return" : ["int32","true if daylight savings time is in effect"],
+  "return" : ["bool","true if daylight savings time is in effect"],
   "typescript" : "getIsDST(): boolean"
 }
 This returns a boolean indicating whether daylight savings time is in effect.
@@ -379,12 +379,12 @@ This returns a boolean indicating whether daylight savings time is in effect.
 ```
 // UK: GMT, or BST (+1 hour) from the last Sunday in March to the last Sunday in October
 E.setDST(60,0,4,0,2,0,60,4,0,9,0,120);
-new Date("2025-07-01T12:00:00Z").getIsDST() // returns 1 - in summer time
-new Date("2025-01-01T12:00:00Z").getIsDST() // returns 0
+new Date("2025-07-01T12:00:00Z").getIsDST() // returns true - in summer time
+new Date("2025-01-01T12:00:00Z").getIsDST() // returns false
 ```
  */
-int jswrap_date_getIsDST(JsVar *parent) {
-  return getTimeFromDateVar(parent, false/*system timezone*/).is_dst ? 1 : 0;
+bool jswrap_date_getIsDST(JsVar *parent) {
+  return getTimeFromDateVar(parent, false/*system timezone*/).is_dst;
 }
 
 /*JSON{
