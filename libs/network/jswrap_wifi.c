@@ -356,7 +356,20 @@ Notes:
 * in order to perform the scan the station mode is turned on and remains on, use
   Wifi.disconnect() to turn it off again, if desired.
 * only one scan can be in progress at a time.
+* on ESP32 and ESP8266 the callback is called with just the list of access
+  points, `callback(ap_list)`, rather than `callback(err, ap_list)`.
 
+```
+// ESP32 / ESP8266
+require("Wifi").scan(function(aps) {
+  aps.forEach(function(ap) { print(ap.ssid, ap.rssi); });
+});
+// Espruino WiFi
+require("Wifi").scan(function(err, aps) {
+  if (err) return print("Error:", err);
+  aps.forEach(function(ap) { print(ap.ssid, ap.rssi); });
+});
+```
 */
 
 /*JSON{
