@@ -61,6 +61,7 @@ JSON.stringify(new Uint8Array([1,2])) // returns '[1,2]'
 ```
  */
 JsVar *jswrap_json_stringify(JsVar *v, JsVar *replacer, JsVar *space) {
+  if (!v) return 0; // undefined -> undefined, "undefined" -> null
   NOT_USED(replacer);
   JSONFlags flags = JSON_IGNORE_FUNCTIONS|JSON_NO_UNDEFINED|JSON_ARRAYBUFFER_AS_ARRAY|JSON_JSON_COMPATIBILE|JSON_ALLOW_TOJSON;
   JsVar *result = jsvNewFromEmptyString();
