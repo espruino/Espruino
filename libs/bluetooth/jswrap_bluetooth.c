@@ -2280,7 +2280,7 @@ bool jswrap_ble_filter_device(JsVar *filters, JsVar *device) {
       if (!jsvIsString(v) ||
           !jsvIsString(deviceName) ||
           jsvGetStringLength(v)>jsvGetStringLength(deviceName) ||
-          jsvCompareString(v, deviceName,0,0,false,true)!=0)
+          jsvCompareString(v, deviceName,0,0,true,false)!=0)
         matches = false;
       jsvUnLock2(v, deviceName);
     }
