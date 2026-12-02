@@ -64,33 +64,11 @@ static JSLEX_INLINE char jslNextCh() {
 /// Move on to the next character
 static void NO_INLINE jslGetNextCh() {
   lex->currCh = jslNextCh();
-
-  /** NOTE: In this next bit, we DON'T LOCK OR UNLOCK.
-   * The String iterator we're basing on does, so every
-   * time we touch the iterator we have to re-lock it
-   */
-  // This is basically just jsvStringIteratorNextInline
-  // but without the locking and unlocking
-  lex->it.charIdx++;
-  if (lex->it.charIdx >= lex->it.charsInVar) {
-    lex->it.charIdx -= lex->it.charsInVar;
-    lex->it.varIndex += lex->it.charsInVar;
-#ifdef SPIFLASH_BASE
-    if (jsvIsFlashString(lex->it.var))
-      return jsvStringIteratorLoadFlashString(&lex->it);
-#endif
-    if (lex->it.var && jsvGetLastChild(lex->it.var)) {
-      lex->it.var = _jsvGetAddressOf(jsvGetLastChild(lex->it.var));
-      lex->it.ptr = &lex->it.var->varData.str[0];
-      lex->it.charsInVar = jsvGetCharactersInVar(lex->it.var);
-    } else {
-      lex->it.var = 0;
-      lex->it.ptr = 0;
-      lex->it.charsInVar = 0;
-      lex->it.varIndex += lex->it.charIdx;
-      lex->it.charIdx = 0;
-    }
-  }
+  /* The iterator keeps the block it's currently in locked. This matters:
+   * only lex->sourceVar (the first block) is locked otherwise, and
+   * jsvDefragment will move any unlocked block - which would leave
+   * lex->it.var/ptr pointing at freed memory. */
+  jsvStringIteratorNextInline(&lex->it);
 }
 
 static JSLEX_INLINE void jslTokenAppendChar(char ch) {
@@ -605,11 +583,8 @@ static void jslGetRawString() {
     size_t stringPos = jsvStringIteratorGetIndex(&lex->it);
     lex->tokenValue = jsvNewFromStringVar(lex->sourceVar, stringPos, length);
     // skip over string
-    if (lex->it.var) { // #2745 a malformed raw string (or raw str at EOF?) can push the iterator to the end and free lex->it.var
-      jsvLockAgain(lex->it.var); // jsvStringIteratorGoto assumes var was locked
+    if (lex->it.var) // #2745 a malformed raw string (or raw str at EOF?) can push the iterator to the end and free lex->it.var
       jsvStringIteratorGoto(&lex->it, lex->sourceVar, stringPos+length);
-      jsvUnLock(lex->it.var); // jsvStringIteratorGoto assumes var was locked
-    }
   } else {
     /* if it will fit in a single string, allocate one and fill it up! */
     lex->tokenValue = jsvNewWithFlags(JSV_STRING_0 + length);
@@ -954,13 +929,11 @@ void jslInit(JsVar *var) {
   lex->lastLex = NULL;
   // set up iterator
   jsvStringIteratorNew(&lex->it, lex->sourceVar, 0);
-  jsvUnLock(lex->it.var); // see jslGetNextCh
   jslPreload();
 }
 
 void jslKill() {
   lex->tk = LEX_EOF; // safety ;)
-  if (lex->it.var) jsvLockAgain(lex->it.var); // see jslGetNextCh
   jsvStringIteratorFree(&lex->it);
   if (lex->tokenValue) {
     jsvUnLock(lex->tokenValue);
@@ -970,10 +943,8 @@ void jslKill() {
 }
 
 void jslSeekTo(size_t seekToChar) {
-  if (lex->it.var) jsvLockAgain(lex->it.var); // see jslGetNextCh
   jsvStringIteratorFree(&lex->it);
   jsvStringIteratorNew(&lex->it, lex->sourceVar, seekToChar);
-  jsvUnLock(lex->it.var); // see jslGetNextCh
   lex->tokenStart = 0;
   lex->tokenLastStart = 0;
   lex->tk = LEX_EOF;
@@ -981,10 +952,8 @@ void jslSeekTo(size_t seekToChar) {
 }
 
 void jslSeekToP(JslCharPos *seekToChar) {
-  if (lex->it.var) jsvLockAgain(lex->it.var); // see jslGetNextCh
   jsvStringIteratorFree(&lex->it);
   jsvStringIteratorClone(&lex->it, &seekToChar->it);
-  jsvUnLock(lex->it.var); // see jslGetNextCh
   lex->currCh = seekToChar->currCh;
   lex->tokenStart = 0;
   lex->tokenLastStart = 0;
