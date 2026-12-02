@@ -73,6 +73,7 @@
             Fix 1e21 rendering as 10e+20
             JSON.stringify(undefined) now returns undefined as per spec
             Ensure `parseFloat("e")==NaN`
+            Fix `jsvIteratorSetValue` typo that made array writes substantially slower
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
