@@ -973,10 +973,9 @@ NO_INLINE static void _jswrap_array_sort(JsvIterator *head, int n, JsVar *compar
 
          It makes perfect sense now...
        */
-      // first, get the old pivot value and overwrite it with the iterator value
-      jsvIteratorSetValue(&pivot, itValue); // no unlock needed
-      // now move pivot forwards, and set 'it' to the value the new pivot has
-      jsvIteratorNext(&pivot);
+      // first, get the old pivot value and overwrite it with the iterator value and move pivot forwards
+      jsvIteratorSetValueAndNext(&pivot, itValue); // no unlock needed
+      // and set 'it' to the value the new pivot has
       jsvUnLock(jsvIteratorSetValue(&it, jsvIteratorGetValue(&pivot)));
       // finally set the pivot iterator to the pivot's value again
       jsvIteratorSetValue(&pivot, pivotValue); // no unlock needed
@@ -1149,9 +1148,8 @@ JsVar *jswrap_array_fill(JsVar *parent, JsVar *value, JsVarInt start, JsVar *end
   while (jsvIteratorHasElement(&it) && !jspIsInterrupted()) {
     JsVarInt idx = jsvGetIntegerAndUnLock(jsvIteratorGetKey(&it));
     if (idx>=start && idx<end) {
-      jsvIteratorSetValue(&it, value);
-    }
-    jsvIteratorNext(&it);
+      jsvIteratorSetValueAndNext(&it, value);
+    } else jsvIteratorNext(&it);
   }
   jsvIteratorFree(&it);
   return jsvLockAgain(parent);
@@ -1178,11 +1176,6 @@ void _jswrap_array_reverse_block(JsVar *parent, JsvIterator *it, int items) {
   }
   // start flipping values (round down for how many)
   for (i=items/2;i>0;i--) {
-    JsVar *va = jsvIteratorGetValue(&ita);
-    JsVar *vb = jsvIteratorGetValue(&itb);
-    jsvIteratorSetValue(&ita, vb);
-    jsvIteratorSetValue(&itb, va);
-    jsvUnLock2(va, vb);
     // if it's an array, we need to swap the key values too
     if (jsvIsArray(parent)) {
       JsVar *ka = jsvIteratorGetKey(&ita);
@@ -1193,9 +1186,12 @@ void _jswrap_array_reverse_block(JsVar *parent, JsvIterator *it, int items) {
       jsvSetInteger(kb, kva);
       jsvUnLock2(ka, kb);
     }
-
-    jsvIteratorNext(&ita);
-    jsvIteratorNext(&itb);
+    // swap values
+    JsVar *va = jsvIteratorGetValue(&ita);
+    JsVar *vb = jsvIteratorGetValue(&itb);
+    jsvIteratorSetValueAndNext(&ita, vb);
+    jsvIteratorSetValueAndNext(&itb, va);
+    jsvUnLock2(va, vb);
   }
   // now recurse!
   jsvIteratorFree(&ita);

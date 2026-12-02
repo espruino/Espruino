@@ -264,7 +264,7 @@ JsVar *jsvArrayBufferIteratorGetValue(JsvArrayBufferIterator *it, bool bigEndian
 JsVar *jsvArrayBufferIteratorGetValueAndRewind(JsvArrayBufferIterator *it);
 JsVarInt jsvArrayBufferIteratorGetIntegerValue(JsvArrayBufferIterator *it);
 JsVarFloat jsvArrayBufferIteratorGetFloatValue(JsvArrayBufferIterator *it);
-void   jsvArrayBufferIteratorSetValue(JsvArrayBufferIterator *it, JsVar *value, bool bigEndian); ///< set a value but in the process move on to the next value
+void   jsvArrayBufferIteratorSetValue(JsvArrayBufferIterator *it, JsVar *value, bool bigEndian); ///< set a value but in the process move on to the next value, UNLESS data length was 1, in which case it->hasAccessedElement is set
 void   jsvArrayBufferIteratorSetValueAndRewind(JsvArrayBufferIterator *it, JsVar *value);
 void   jsvArrayBufferIteratorSetIntegerValue(JsvArrayBufferIterator *it, JsVarInt value);
 void   jsvArrayBufferIteratorSetByteValue(JsvArrayBufferIterator *it, char c); ///< special case for when we know we're writing to a byte array
@@ -319,6 +319,7 @@ JsVar *jsvIteratorGetValue(JsvIterator *it);
 JsVarInt jsvIteratorGetIntegerValue(JsvIterator *it);
 JsVarFloat jsvIteratorGetFloatValue(JsvIterator *it);
 JsVar *jsvIteratorSetValue(JsvIterator *it, JsVar *value); // set the value - return it in case we need to unlock it, eg. jsvUnLock(jsvIteratorSetValue(&it, jsvNew...));
+JsVar *jsvIteratorSetValueAndNext(JsvIterator *it, JsVar *value); // Same as jsvIteratorSetValue + jsvIteratorNext
 bool jsvIteratorHasElement(JsvIterator *it);
 void jsvIteratorNext(JsvIterator *it);
 void jsvIteratorFree(JsvIterator *it);
