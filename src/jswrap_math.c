@@ -258,6 +258,10 @@ double jswrap_math_atan(double x) {
     x = 1/x;
     offset = true;
   }
+  /* The series converges very slowly as x approaches 1 (atan(1) was out by 0.012)
+   * so above tan(PI/8) use atan(x) = PI/4 + atan((x-1)/(x+1)), which keeps |x|<=tan(PI/8) */
+  bool quarter = x > 0.41421356237309503;
+  if (quarter) x = (x-1)/(x+1);
 
   // Taylor series expansion of 'atan'
   double r = x; // running total
@@ -270,6 +274,7 @@ double jswrap_math_atan(double x) {
     if (i&1) r-=term; else r+=term;
   }
   // symmetry
+  if (quarter) r+=PI/4;
   if (offset) r=(PI/2)-r;
   if (negate) r=-r;
   return r;
@@ -301,11 +306,11 @@ double jswrap_math_atan2(double y, double x) {
   if (x<0) {
     if (y>=0) return jswrap_math_atan(y/x)+PI;
     else return jswrap_math_atan(y/x)-PI;
-  } else { // X==0
+  } else if (x==0) {
     if (y>0) return PI/2;
     else if (y<0) return -PI/2;
-    else return NAN;
-  }
+    else return y; // atan2(0,0) is 0 (or -0 for atan2(-0,0)), and NaN if y is NaN
+  } else return NAN; // x is NaN
 #else
   return atan2(y, x);
 #endif
