@@ -883,7 +883,7 @@ JsVar *jsvIteratorSetValueAndNext(JsvIterator *it, JsVar *value) {
   if (it->type == JSVI_ARRAYBUFFER) {
     jsvArrayBufferIteratorSetValue(&it->it.buf, value, false/*little endian*/);
     // jsvArrayBufferIteratorSetValue only moves onwards if dataLen>1
-    if (&it->it.buf.hasAccessedElement) jsvArrayBufferIteratorNext(&it->it.buf);
+    jsvArrayBufferIteratorNext(&it->it.buf);
   } else { // else fall back to normal iterator behaviour
     jsvIteratorSetValue(it, value);
     jsvIteratorNext(it);
