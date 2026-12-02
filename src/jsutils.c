@@ -671,7 +671,7 @@ void ftoa_bounded_extra(JsVarFloat val,char *str, size_t len, int radix, int fra
           val /= 100000;
           exponent += 5;
         }
-        while (val>10) {
+        while (val>=10) { // >= so we get 1e21 not 10e20
           val /= 10;
           exponent ++;
         }
