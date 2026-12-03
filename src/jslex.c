@@ -534,7 +534,7 @@ static void jslLexRegex() {
   jsvStringIteratorFree(&it);
 }
 
-void jslSkipWhiteSpace() {
+HOT_FUNCTION void jslSkipWhiteSpace() {
   jslSkipWhiteSpace_start:
   // Skip whitespace
   while (isWhitespaceInline(lex->currCh))

@@ -253,11 +253,11 @@ int jshGetSerialNumber(unsigned char *data, int maxChars) {
   return 6;
 }
 
-void jshInterruptOff() {
+IRAM_ATTR void jshInterruptOff() {
   //taskDISABLE_INTERRUPTS();
 }
 
-void jshInterruptOn()  {
+IRAM_ATTR void jshInterruptOn()  {
   //taskENABLE_INTERRUPTS();
 }
 

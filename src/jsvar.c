@@ -2307,7 +2307,7 @@ HOT_FUNCTION bool jsvGetBool(const JsVar *v) {
   return jsvGetInteger(v)!=0;
 }
 
-JsVarFloat jsvGetFloat(const JsVar *v) {
+WARM_FUNCTION JsVarFloat jsvGetFloat(const JsVar *v) {
   if (!v) return NAN; // undefined
   if (jsvIsFloat(v)) return v->varData.floating;
   if (jsvIsIntegerish(v)) return (JsVarFloat)v->varData.integer;

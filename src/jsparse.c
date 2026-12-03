@@ -1939,7 +1939,7 @@ static HOT_FUNCTION JspUnaryOp jspeGetUnaryOp(int tk) {
 }
 
 /// Return v+1 (or v-1 if !inc), where v may be a name. Fast path for integers.
-static NO_INLINE JsVar *jspeIncDec(JsVar *v, bool inc) {
+static HOT_FUNCTION NO_INLINE JsVar *jspeIncDec(JsVar *v, bool inc) {
   JsVar *val = jsvSkipName(v);
   JsVar *res;
   if (jsvIsInt(val)) { // same result as jsvMathsOp, but without allocating '1'
@@ -1971,7 +1971,7 @@ static NO_INLINE JsVar *jspeApplyUnaryOp(JsVar *a, JspUnaryOp op) {
   return jsvAsNumberAndUnLock(v); // unary plus (convert to number)
 }
 
-static NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
+static HOT_FUNCTION NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
   while (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
     int op = lex->tk;
     JSP_ASSERT_MATCH(op);
@@ -2194,7 +2194,7 @@ static HOT_FUNCTION NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned i
   return a;
 }
 
-static HOT_FUNCTION NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
+static WARM_FUNCTION NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
   JSP_ASSERT_MATCH('?');
   if (!JSP_SHOULD_EXECUTE) {
     // just let lhs pass through
