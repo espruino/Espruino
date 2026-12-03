@@ -76,6 +76,9 @@
             Fix `jsvIteratorSetValue` typo that made array writes substantially slower
             Improve Array.fill speed on typed arrays (by not rewinding after each write)
             ESP32: 3x JS Speed Improvement by marking 'hot' functions so they stay in IRAM
+            Parser: Flatten expression parsing (fewer nested calls per operand), smaller stack frames for binary expressions/factors/objects/FOR loops - 8-47% less stack per nesting level, slightly faster
+            Parser: Prefix unary operators no longer recurse for each operator (fix stack overflow crash with very long chains like `- - - - 1`)
+            Parser: Faster integer ++/-- (no temporary allocations), fix double block end on FOR loop syntax error, and use-after-free in `for(a in b)` error message
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
