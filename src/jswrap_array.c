@@ -53,6 +53,11 @@ Array(length)```
 }
 Create an Array. Either give it one integer argument (>=0) which is the length
 of the array, or any number of arguments
+
+```
+new Array(3).length // returns 3
+new Array(1,2,3) // returns [1,2,3]
+```
  */
 JsVar *jswrap_array_constructor(JsVar *args) {
   assert(args);
@@ -90,6 +95,10 @@ JsVar *jswrap_array_constructor(JsVar *args) {
   "typescript" : "toString(): string;"
 }
 Convert the Array to a string
+
+```
+[1,2,3].toString() // returns "1,2,3"
+```
  */
 
 /*JSON{
@@ -101,6 +110,13 @@ Convert the Array to a string
   "typescript" : "length: number;"
 }
 Find the length of the array
+
+```
+var a = [1,2,3];
+a.length // returns 3
+a.push(4);
+a.length // returns 4
+```
  */
 
 /*JSON{
@@ -116,6 +132,11 @@ Find the length of the array
   "typescript" : "indexOf(value: T, startIndex?: number): number;"
 }
 Return the index of the value in the array, or -1
+
+```
+[1,2,3].indexOf(2) // returns 1
+[1,2,3].indexOf(5) // returns -1
+```
  */
 JsVar *jswrap_array_indexOf(JsVar *parent, JsVar *value, JsVarInt startIdx) {
   JsVar *idxName = jsvGetIndexOfFull(parent, value, false/*not exact*/, true/*integer indices only*/, startIdx);
@@ -138,6 +159,11 @@ JsVar *jswrap_array_indexOf(JsVar *parent, JsVar *value, JsVarInt startIdx) {
   "typescript" : "includes(value: T, startIndex?: number): boolean;"
 }
 Return `true` if the array includes the value, `false` otherwise
+
+```
+[1,2,3].includes(2) // returns true
+[1,2,3].includes(5) // returns false
+```
  */
 bool jswrap_array_includes(JsVar *arr, JsVar *value, JsVarInt startIdx) {
   if (startIdx<0) startIdx+=jsvGetLength(arr);
@@ -208,6 +234,12 @@ Push a new value onto the end of this array'
 
 This is the opposite of `[1,2,3].unshift(0)`, which adds one or more elements to
 the beginning of the array.
+
+```
+var a = [1,2];
+a.push(3,4) // returns 4 - the new length
+a // returns [1,2,3,4]
+```
  */
 JsVarInt jswrap_array_push(JsVar *parent, JsVar *args) {
   if (!jsvIsArray(parent)) return -1;
@@ -238,6 +270,12 @@ Remove and return the value on the end of this array.
 
 This is the opposite of `[1,2,3].shift()`, which removes an element from the
 beginning of the array.
+
+```
+var a = [1,2,3];
+a.pop() // returns 3
+a // returns [1,2]
+```
  */
 
 /// return types for _jswrap_array_iterate_with_callback
@@ -368,6 +406,12 @@ Executes a provided function once per array element.
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.forEach(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+["a","b"].forEach(function(value, index) {
+  print(index, value); // prints "0 a" then "1 b"
+});
+```
  */
 void jswrap_array_forEach(JsVar *parent, JsVar *funcVar, JsVar *thisVar) {
   _jswrap_array_iterate_with_callback(parent, funcVar, thisVar, RETURN_BOOL, false, false);
@@ -393,6 +437,10 @@ function returns 'true'
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.filter(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+[1,2,3,4].filter(x=>x%2==0) // returns [2,4]
+```
  */
 JsVar *jswrap_array_filter(JsVar *parent, JsVar *funcVar, JsVar *thisVar) {
   return _jswrap_array_iterate_with_callback(parent, funcVar, thisVar, RETURN_ARRAY, true, true);
@@ -474,6 +522,10 @@ array
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.some(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+[1,2,3].some(x=>x>2) // returns true
+```
  */
 JsVar *jswrap_array_some(JsVar *parent, JsVar *funcVar, JsVar *thisVar) {
   return _jswrap_array_iterate_with_callback(parent, funcVar, thisVar, RETURN_BOOL, true, false);
@@ -495,6 +547,10 @@ Return 'true' if the callback returns 'true' for every element in the array
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.every(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+[1,2,3].every(x=>x>2) // returns false
+```
  */
 JsVar *jswrap_array_every(JsVar *parent, JsVar *funcVar, JsVar *thisVar) {
   return _jswrap_array_iterate_with_callback(parent, funcVar, thisVar, RETURN_BOOL, true, true);
@@ -519,6 +575,10 @@ array, and finally return previousValue.
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.reduce(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+[1,2,3,4].reduce((total,x)=>total+x, 0) // returns 10
+```
  */
 JsVar *jswrap_array_reduce(JsVar *parent, JsVar *funcVar, JsVar *initialValue) {
   if (!jsvIsIterable(parent)) {
@@ -583,6 +643,14 @@ JsVar *jswrap_array_reduce(JsVar *parent, JsVar *funcVar, JsVar *initialValue) {
   "typescript" : "splice(index: number, howMany?: number, ...elements: T[]): T[];"
 }
 Both remove and add items to an array
+
+```
+var a = [1,2,3,4,5];
+a.splice(1, 2) // returns [2,3] - the removed items
+a // returns [1,4,5]
+a.splice(1, 0, "x", "y"); // insert items
+a // returns [1,"x","y",4,5]
+```
  */
 JsVar *jswrap_array_splice(JsVar *parent, JsVarInt index, JsVar *howManyVar, JsVar *elements) {
   if (!jsvIsArray(parent)) return 0;
@@ -678,6 +746,12 @@ JsVar *jswrap_array_splice_i(JsVar *parent, JsVarInt index, JsVarInt howMany, Js
 Remove and return the first element of the array.
 
 This is the opposite of `[1,2,3].pop()`, which takes an element off the end.
+
+```
+var a = [1,2,3];
+a.shift() // returns 1
+a // returns [2,3]
+```
  */
 JsVar *jswrap_array_shift(JsVar *parent) {
   // just use splice, as this does all the hard work for us
@@ -706,6 +780,12 @@ Add one or more items to the start of the array, and return its new length.
 
 This is the opposite of `[1,2,3].push(4)`, which puts one or more elements on
 the end.
+
+```
+var a = [2,3];
+a.unshift(0,1) // returns 4 - the new length
+a // returns [0,1,2,3]
+```
  */
 JsVarInt jswrap_array_unshift(JsVar *parent, JsVar *elements) {
   // just use splice, as this does all the hard work for us
@@ -728,6 +808,11 @@ JsVarInt jswrap_array_unshift(JsVar *parent, JsVar *elements) {
   "typescript" : "slice(start?: number, end?: number): T[];"
 }
 Return a copy of a portion of this array (in a new array)
+
+```
+[1,2,3,4].slice(1,3) // returns [2,3]
+[1,2,3,4].slice(-2) // returns [3,4]
+```
  */
 JsVar *jswrap_array_slice(JsVar *parent, JsVarInt start, JsVar *endVar) {
   JsVarInt len = jsvGetLength(parent);
@@ -788,6 +873,11 @@ JsVar *jswrap_array_slice(JsVar *parent, JsVarInt start, JsVar *endVar) {
   "typescript" : "isArray(arg: any): arg is any[];"
 }
 Returns true if the provided object is an array
+
+```
+Array.isArray([1,2]) // returns true
+Array.isArray("12") // returns false
+```
  */
 
 
@@ -883,10 +973,9 @@ NO_INLINE static void _jswrap_array_sort(JsvIterator *head, int n, JsVar *compar
 
          It makes perfect sense now...
        */
-      // first, get the old pivot value and overwrite it with the iterator value
-      jsvIteratorSetValue(&pivot, itValue); // no unlock needed
-      // now move pivot forwards, and set 'it' to the value the new pivot has
-      jsvIteratorNext(&pivot);
+      // first, get the old pivot value and overwrite it with the iterator value and move pivot forwards
+      jsvIteratorSetValueAndNext(&pivot, itValue); // no unlock needed
+      // and set 'it' to the value the new pivot has
       jsvUnLock(jsvIteratorSetValue(&it, jsvIteratorGetValue(&pivot)));
       // finally set the pivot iterator to the pivot's value again
       jsvIteratorSetValue(&pivot, pivotValue); // no unlock needed
@@ -934,6 +1023,11 @@ Do an in-place quicksort of the array
 
 **Note:** Do not modify the array you're iterating over from inside the callback (`a.sort(()=>a.push(0))`).
 It will cause non-spec-compliant behaviour.
+
+```
+[3,1,10,2].sort() // returns [1,10,2,3] - compared as strings by default
+[3,1,10,2].sort((a,b)=>a-b) // returns [1,2,3,10]
+```
  */
 JsVar *jswrap_array_sort (JsVar *array, JsVar *compareFn) {
   if (!jsvIsUndefined(compareFn) && !jsvIsFunction(compareFn)) {
@@ -990,6 +1084,10 @@ JsVar *jswrap_array_sort (JsVar *array, JsVar *compareFn) {
 }
 Create a new array, containing the elements from this one and any arguments, if
 any argument is an array then those elements will be added.
+
+```
+[1,2].concat([3,4], 5) // returns [1,2,3,4,5]
+```
  */
 JsVar *jswrap_array_concat(JsVar *parent, JsVar *args) {
   JsVar *result = jsvNewEmptyArray();
@@ -1029,6 +1127,10 @@ JsVar *jswrap_array_concat(JsVar *parent, JsVar *args) {
   "typescript" : "fill(value: T, start: number, end?: number): T[];"
 }
 Fill this array with the given value, for every index `>= start` and `< end`
+
+```
+new Array(3).fill(0) // returns [0,0,0]
+```
  */
 JsVar *jswrap_array_fill(JsVar *parent, JsVar *value, JsVarInt start, JsVar *endVar) {
   if (!jsvIsIterable(parent)) return 0;
@@ -1046,9 +1148,8 @@ JsVar *jswrap_array_fill(JsVar *parent, JsVar *value, JsVarInt start, JsVar *end
   while (jsvIteratorHasElement(&it) && !jspIsInterrupted()) {
     JsVarInt idx = jsvGetIntegerAndUnLock(jsvIteratorGetKey(&it));
     if (idx>=start && idx<end) {
-      jsvIteratorSetValue(&it, value);
-    }
-    jsvIteratorNext(&it);
+      jsvIteratorSetValueAndNext(&it, value);
+    } else jsvIteratorNext(&it);
   }
   jsvIteratorFree(&it);
   return jsvLockAgain(parent);
@@ -1075,11 +1176,6 @@ void _jswrap_array_reverse_block(JsVar *parent, JsvIterator *it, int items) {
   }
   // start flipping values (round down for how many)
   for (i=items/2;i>0;i--) {
-    JsVar *va = jsvIteratorGetValue(&ita);
-    JsVar *vb = jsvIteratorGetValue(&itb);
-    jsvIteratorSetValue(&ita, vb);
-    jsvIteratorSetValue(&itb, va);
-    jsvUnLock2(va, vb);
     // if it's an array, we need to swap the key values too
     if (jsvIsArray(parent)) {
       JsVar *ka = jsvIteratorGetKey(&ita);
@@ -1090,9 +1186,12 @@ void _jswrap_array_reverse_block(JsVar *parent, JsvIterator *it, int items) {
       jsvSetInteger(kb, kva);
       jsvUnLock2(ka, kb);
     }
-
-    jsvIteratorNext(&ita);
-    jsvIteratorNext(&itb);
+    // swap values
+    JsVar *va = jsvIteratorGetValue(&ita);
+    JsVar *vb = jsvIteratorGetValue(&itb);
+    jsvIteratorSetValueAndNext(&ita, vb);
+    jsvIteratorSetValueAndNext(&itb, va);
+    jsvUnLock2(va, vb);
   }
   // now recurse!
   jsvIteratorFree(&ita);
@@ -1110,6 +1209,10 @@ void _jswrap_array_reverse_block(JsVar *parent, JsvIterator *it, int items) {
   "typescript" : "reverse(): T[];"
 }
 Reverse all elements in this array (in place)
+
+```
+[1,2,3].reverse() // returns [3,2,1]
+```
  */
 JsVar *jswrap_array_reverse(JsVar *parent) {
   if (!jsvIsIterable(parent) || jsvIsObject(parent)) return 0;

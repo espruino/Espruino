@@ -292,6 +292,15 @@ static JsVar *jspromise_create_prombox(JsVar ** promise) {
 }
 Create a new Promise. The executor function is executed immediately (before the
 constructor even returns) and
+
+```
+var p = new Promise(function(resolve, reject) {
+  setTimeout(function() { resolve("Done"); }, 1000);
+});
+p.then(function(value) {
+  print(value); // prints "Done" after 1 second
+});
+```
  */
 JsVar *jswrap_promise_constructor(JsVar *executor) {
   if (!executor) {
@@ -372,6 +381,16 @@ static void _jswrap_prombox_all_reject(JsVar *prombox, JsVar *data) {
 }
 Return a new promise that is resolved when all promises in the supplied array
 are resolved.
+
+```
+Promise.all([
+  Promise.resolve(1),
+  2,
+  new Promise(function(resolve) { setTimeout(function() { resolve(3); }, 100); })
+]).then(function(values) {
+  print(values); // prints "[ 1, 2, 3 ]"
+});
+```
 */
 JsVar *jswrap_promise_all(JsVar *arr) {
   if (!jsvIsIterable(arr)) {
@@ -433,6 +452,12 @@ JsVar *jswrap_promise_all(JsVar *arr) {
   "typescript": "resolve<T extends any>(promises?: T): Promise<T>;"
 }
 Return a new promise that is already resolved (at idle it'll call `.then`)
+
+```
+Promise.resolve(42).then(function(v) {
+  print(v); // prints "42"
+});
+```
 */
 JsVar *jswrap_promise_resolve(JsVar *data) {
   JsVar *promise = 0;
@@ -470,6 +495,12 @@ JsVar *jswrap_promise_resolve(JsVar *data) {
   "return" : ["JsVar","A new Promise"]
 }
 Return a new promise that is already rejected (at idle it'll call `.catch`)
+
+```
+Promise.reject(new Error("Oops")).catch(function(e) {
+  print(e.message); // prints "Oops"
+});
+```
 */
 /*
   Promise.reject()
@@ -525,6 +556,13 @@ void _jswrap_promise_add_reaction(JsVar *parent, JsVar * nextPromBox, JsVar *cal
   "return" : ["JsVar","The original Promise"],
   "typescript": "then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | Promise<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | Promise<TResult2>) | undefined | null): Promise<TResult1 | TResult2>;"
 }
+```
+Promise.resolve(1).then(function(v) {
+  return v+1; // the value returned is passed to the next 'then'
+}).then(function(v) {
+  print(v); // prints "2"
+});
+```
  */
 JsVar *jswrap_promise_then(JsVar *parent, JsVar *onFulfilled, JsVar *onRejected) {
   JsVar *nextProm;
@@ -566,6 +604,13 @@ JsVar *jswrap_promise_then(JsVar *parent, JsVar *onFulfilled, JsVar *onRejected)
   ],
   "return" : ["JsVar","The original Promise"]
 }
+```
+Promise.resolve().then(function() {
+  throw new Error("Oops");
+}).catch(function(e) {
+  print("Caught", e.message); // prints "Caught Oops"
+});
+```
  */
 JsVar *jswrap_promise_catch(JsVar *parent, JsVar *onRejected) {
   return jswrap_promise_then(parent,0,onRejected);

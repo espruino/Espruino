@@ -106,21 +106,23 @@ void initSerial(IOEventFlags device, JshUSARTInfo *inf){
   }
   pauseUartTask();
   uninitSerialUnlocked(device);
+  int pinTX = (inf->pinTX == 0xFF) ? -1 : pinInfo[inf->pinTX].pin;
+  int pinRX = (inf->pinRX == 0xFF) ? -1 : pinInfo[inf->pinRX].pin;
   if(device == EV_SERIAL1) {
     initUart(uart_Serial1, uart_config, -1, -1); // FIXME: pins?
     jshSetFlowControlEnabled(device, inf->xOnXOff, inf->pinCTS);
     jshSetDeviceInitialised(EV_SERIAL1, true);
   } else if(device == EV_SERIAL2){
-    if(inf->pinTX == 0xFF) inf->pinTX = 4; // FIXME: use what's in jspininfo
-    if(inf->pinRX == 0xFF) inf->pinRX = 5;
-    initUart(uart_Serial2, uart_config, inf->pinTX, inf->pinRX);
+    if(pinTX<0) pinTX = 4; // FIXME: use what's in jspininfo
+    if(pinRX<0) pinRX = 5;
+    initUart(uart_Serial2, uart_config, pinTX, pinRX);
     jshSetFlowControlEnabled(device, inf->xOnXOff, inf->pinCTS);
     jshSetDeviceInitialised(EV_SERIAL2, true);
 #if ESPR_USART_COUNT>2
   } else if(device == EV_SERIAL3){
-    if(inf->pinTX == 0xFF) inf->pinTX = 17; // FIXME: use what's in jspininfo
-    if(inf->pinRX == 0xFF) inf->pinRX = 16;
-    initUart(uart_Serial3, uart_config, inf->pinTX, inf->pinRX);
+    if(pinTX<0) pinTX = 17; // FIXME: use what's in jspininfo
+    if(pinRX<0) pinRX = 16;
+    initUart(uart_Serial3, uart_config, pinTX, pinRX);
     jshSetFlowControlEnabled(device, inf->xOnXOff, inf->pinCTS);
     jshSetDeviceInitialised(EV_SERIAL3, true);
 #endif

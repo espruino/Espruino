@@ -40,6 +40,13 @@
   ]
 }
 Read 8 bits of memory at the given location - DANGEROUS!
+
+```
+var s = E.toFlatString("Hello");
+var addr = E.getAddressOf(s, true); // address of the string's data
+peek8(addr) // returns 72 ('H')
+peek8(addr, 5) // returns new Uint8Array([72,101,108,108,111])
+```
  */
 /*JSON{
   "type"          : "function",
@@ -52,6 +59,12 @@ Read 8 bits of memory at the given location - DANGEROUS!
   "typescript"    : "declare function poke8(addr: number, value: number | number[]): void;"
 }
 Write 8 bits of memory at the given location - VERY DANGEROUS!
+
+```
+var s = E.toFlatString("Hello");
+poke8(E.getAddressOf(s, true), 74); // 74 = 'J'
+s // returns "Jello"
+```
  */
 /*JSON{
   "type" : "function",
@@ -68,6 +81,12 @@ Write 8 bits of memory at the given location - VERY DANGEROUS!
   ]
 }
 Read 16 bits of memory at the given location - DANGEROUS!
+
+```
+// eg on STM32: read the counter of hardware timer TIM2
+var CNT = 0x40000024;
+print(peek16(CNT));
+```
  */
 /*JSON{
   "type" : "function",
@@ -80,6 +99,12 @@ Read 16 bits of memory at the given location - DANGEROUS!
   "typescript" : "declare function poke16(addr: number, value: number | number[]): void;"
 }
 Write 16 bits of memory at the given location - VERY DANGEROUS!
+
+```
+// eg on STM32: set bits in a 16 bit register while leaving others alone
+var SMCR = 0x40000008; // TIM2 slave mode control register
+poke16(SMCR, (peek16(SMCR) & ~0b1110111) | 0b1010111);
+```
  */
 /*JSON{
   "type" : "function",
@@ -96,6 +121,12 @@ Write 16 bits of memory at the given location - VERY DANGEROUS!
   ]
 }
 Read 32 bits of memory at the given location - DANGEROUS!
+
+```
+// eg on nRF52: read the 64 bit device ID from the FICR
+var id = peek32(0x10000060, 2); // returns a Uint32Array of 2 values
+print(id[0].toString(16), id[1].toString(16));
+```
  */
 /*JSON{
   "type" : "function",
@@ -108,6 +139,12 @@ Read 32 bits of memory at the given location - DANGEROUS!
   "typescript" : "declare function poke32(addr: number, value: number | number[]): void;"
 }
 Write 32 bits of memory at the given location - VERY DANGEROUS!
+
+```
+// eg on nRF52: set and clear GPIO pin 17 directly using the OUTSET/OUTCLR registers
+poke32(0x50000508, 1<<17); // on
+poke32(0x5000050C, 1<<17); // off
+```
  */
 
 uint32_t _jswrap_io_peek(size_t addr, int wordSize) {
@@ -190,6 +227,13 @@ reset pin's state to `"analog"`
 **Note:** [Jolt.js](https://www.espruino.com/Jolt.js) motor driver pins with
 analog inputs are scaled with a potential divider, and so those pins return a
 number which is the actual voltage.
+
+```
+var light = analogRead(A5); // value between 0 and 1
+print("Light level is", light);
+// convert to a voltage
+print("Voltage is", analogRead(A5) * E.getAnalogVRef());
+```
  */
 /*JSON{
   "type" : "function",
@@ -258,6 +302,13 @@ e.g. `digitalPulse(A0,1,5);` pulses A0 high for 5ms.
 
 digitalPulse is for SHORT pulses that need to be very accurate. If you're doing
 anything over a few milliseconds, use setTimeout instead.
+
+```
+digitalPulse(LED1, 1, 100); // pulse LED1 on for 100ms
+digitalPulse(A1, 1, 1.5); // 1.5ms pulse, eg. to center a servo motor
+digitalPulse(LED1, 1, [100,200,100]); // on 100ms, off 200ms, on 100ms
+digitalPulse(LED1, 1, 0); // wait until the pulses have finished
+```
  */
 void jswrap_io_digitalPulse(Pin pin, bool value, JsVar *times) {
   if (!jshIsPinValid(pin)) {
@@ -393,6 +444,11 @@ example if `A0=A1=1` and `A2=0`, `digitalRead([A2,A1,A0]) == 0b011`
 
 If the pin argument is an object with a `read` method, the `read` method will be
 called and the integer value it returns passed back.
+
+```
+if (digitalRead(BTN)) print("Button pressed");
+digitalRead([A2,A1,A0]) // e.g. returns 0b011 if A1 and A0 are high
+```
 */
 JsVarInt jswrap_io_digitalRead(JsVar *pinVar) {
   // Hadnle the case where it is an array of pins.
@@ -470,6 +526,13 @@ the pin mode automatically after you have called `pinMode`, simply call it again
 with no mode argument (`pinMode(pin)`), `auto` as the argument (`pinMode(pin,
 "auto")`), or with the 3rd 'automatic' argument set to true (`pinMode(pin,
 "output", true)`).
+
+```
+pinMode(B1, "input_pullup"); // input with a pull-up resistor (eg. for a button to GND)
+setWatch(function() {
+  print("Pressed!");
+}, B1, { repeat: true, edge: "falling", debounce: 50 });
+```
 */
 void jswrap_io_pinMode(
     Pin pin,
@@ -516,6 +579,11 @@ void jswrap_io_pinMode(
 }
 Return the current mode of the given pin. See `pinMode` for more information on
 returned values.
+
+```
+pinMode(B1, "input_pullup");
+getPinMode(B1) // returns "input_pullup"
+```
  */
 JsVar *jswrap_io_getPinMode(Pin pin) {
   if (!jshIsPinValid(pin)) {
@@ -905,6 +973,15 @@ JsVar *jswrap_interface_setWatch(
 Clear the Watch that was created with setWatch. If no parameter is supplied, all watches will be removed.
 
 To avoid accidentally deleting all Watches, if a parameter is supplied but is `undefined` then an Exception will be thrown.
+
+```
+var id = setWatch(function() {
+  print("Pressed!");
+}, BTN, { repeat: true, edge: "rising", debounce: 50 });
+// later...
+clearWatch(id); // remove just that watch
+clearWatch(); // or remove all watches
+```
  */
 void jswrap_interface_clearWatch(JsVar *idVarArr) {
   if (jsvIsUndefined(idVarArr) || jsvGetArrayLength(idVarArr)==0) {

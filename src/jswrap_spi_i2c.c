@@ -64,6 +64,12 @@ Create a software SPI port. This has limited functionality (no baud rate), but
 it can work on any pins.
 
 Use `SPI.setup` to configure this port.
+
+```
+var spi = new SPI(); // software SPI
+spi.setup({ mosi: B5, miso: B4, sck: B3 });
+var d = spi.send([1,2,3,4], B6); // send data, using B6 as chip select
+```
  */
 JsVar *jswrap_spi_constructor() {
   return jspNewObject(0,"SPI");
@@ -172,6 +178,12 @@ significantly slower transmission speeds.
 For maximum speeds, please pass either Strings or Typed Arrays as arguments.
 Note that you can even pass arrays of arrays, like `[1,[2,3,4],5]`
 
+```
+SPI1.setup({ mosi: B5, miso: B4, sck: B3 });
+var d = SPI1.send([0x9F,0,0,0], B6); // send 4 bytes with B6 as chip select
+// d is a Uint8Array of the 4 bytes received
+SPI1.send(0x9F) // sending a number returns a number
+```
  */
 typedef struct {
   spi_sender spiSend;          //!< A function to be called to send SPI data.
@@ -301,6 +313,12 @@ Write a character or array of characters to SPI - without reading the result
 back.
 
 For maximum speeds, please pass either Strings or Typed Arrays as arguments.
+
+```
+SPI1.setup({ mosi: B5, miso: B4, sck: B3 });
+SPI1.write([1,2,3,4]); // write 4 bytes, ignoring the result
+SPI1.write([1,2,3,4], B6); // the same, using B6 as chip select
+```
  */
 void jswrap_spi_write(
     JsVar *parent, //!<
@@ -364,6 +382,11 @@ transmitted end to end. Using multiple calls to send() will result in
 significantly slower transmission speeds.
 
 **Note:** This is deprecated. The main use of this was neopixels on STM32, and for that `require("neopixel").write(B15, leds);` is much cleaner.
+
+```
+// each bit is sent as 4 bits: 0b0001 for a 0, 0b0011 for a 1
+SPI1.send4bit([0xAA, 0x55], 0b0001, 0b0011);
+```
  */
 void jswrap_spi_send4bit(JsVar *parent, JsVar *srcdata, int bit0, int bit1, Pin nss_pin) {
   if (!jsvIsObject(parent)) return;
@@ -439,6 +462,11 @@ transmitted end to end. Using multiple calls to send() will result in
 significantly slower transmission speeds.
 
 **Note:** This is deprecated. You can get a similar result using `tmp=new Uint8Array(data.length*8);E.mapInPlace(data,tmp,[bit0,bit1],1);spi.write(tmp);`
+
+```
+// each bit is sent as 8 bits: 0b00000011 for a 0, 0b00111111 for a 1
+SPI1.send8bit([0xAA, 0x55], 0b00000011, 0b00111111);
+```
  */
 void jswrap_spi_send8bit(JsVar *parent, JsVar *srcdata, int bit0, int bit1, Pin nss_pin) {
   if (!jsvIsObject(parent)) return;
@@ -513,6 +541,12 @@ Create a software I2C port. This has limited functionality (no baud rate), but
 it can work on any pins.
 
 Use `I2C.setup` to configure this port.
+
+```
+var i2c = new I2C(); // software I2C
+i2c.setup({ scl: B6, sda: B7 });
+var d = i2c.readFrom(0x52, 6); // read 6 bytes from address 0x52
+```
  */
 JsVar *jswrap_i2c_constructor() {
   return jspNewObject(0,"I2C");
@@ -558,6 +592,11 @@ Set up this I2C port
 
 If not specified in options, the default pins are used (usually the lowest
 numbered pins on the lowest port that supports this peripheral)
+
+```
+I2C1.setup({ scl: B6, sda: B7, bitrate: 400000 });
+var mag = require("MAG3110").connect(I2C1);
+```
  */
 void jswrap_i2c_setup(JsVar *parent, JsVar *options) {
   if (!jsvIsObject(parent)) return;
@@ -618,6 +657,12 @@ static NO_INLINE int i2c_get_address(JsVar *address, bool *sendStop) {
 }
 Transmit to the slave device with the given address. This is like Arduino's
 beginTransmission, write, and endTransmission rolled up into one.
+
+```
+I2C1.setup({ scl: B6, sda: B7 });
+I2C1.writeTo(0x52, 0); // write a single byte (0) to address 0x52
+I2C1.writeTo(0x52, [0x10, 0xFF]); // write two bytes
+```
  */
 void _jswrap_i2c_writeTo(JsVar *parent, IOEventFlags device, int address, bool sendStop, int dataLen, unsigned char *dataPtr) {
   if (DEVICE_IS_I2C(device)) {
@@ -662,6 +707,13 @@ void jswrap_i2c_writeTo(JsVar *parent, JsVar *addressVar, JsVar *args) {
 Request bytes from the given slave device, and return them as a `Uint8Array`
 (packed array of bytes). This is like using Arduino Wire's requestFrom,
 available and read functions. Sends a STOP unless `{address:X, stop:false}` is used.
+
+```
+I2C1.setup({ scl: B6, sda: B7 });
+// write the register address without a STOP, then read 2 bytes from it
+I2C1.writeTo({ address: 0x52, stop: false }, 0x0F);
+var d = I2C1.readFrom(0x52, 2); // returns a Uint8Array
+```
  */
 JsVar *_jswrap_i2c_readFrom(JsVar *parent, IOEventFlags device, int address,  bool sendStop, int nBytes) {
 

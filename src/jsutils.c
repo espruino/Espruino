@@ -544,7 +544,6 @@ JsVarFloat stringToFloatWithRadix(
   int radix = forceRadix ? forceRadix : getRadix(&s);
   if (!radix) return NAN;
 
-
   JsVarFloat v = 0;
   JsVarFloat mul = 0.1;
 
@@ -557,6 +556,8 @@ JsVarFloat stringToFloatWithRadix(
     s++;
   }
 
+  bool hadDigits = s!=numberStart;
+
   if (radix == 10) {
     // handle decimal point
     if (*s == '.') {
@@ -568,17 +569,21 @@ JsVarFloat stringToFloatWithRadix(
         else break;
         mul /= 10;
         s++;
+        hadDigits = true;
       }
     }
 
-    // handle exponentials
-    if (*s == 'e' || *s == 'E') {
-      s++;  // skip E
-      bool isENegated = false;
-      if (*s == '-' || *s == '+') {
-        isENegated = *s=='-';
-        s++;
-      }
+    // handle exponentials - only if we had a mantissa and there are exponent digits
+    // ("e" -> NaN, "1e" or "1e+" -> 1 with parsing stopping before the 'e')
+    const char *ep = 0;
+    if (hadDigits && (*s == 'e' || *s == 'E')) {
+      ep = s+1; // skip E
+      if (*ep == '-' || *ep == '+') ep++;
+      if (*ep < '0' || *ep > '9') ep = 0; // no exponent digits - not an exponent
+    }
+    if (ep) {
+      bool isENegated = s[1]=='-';
+      s = ep;
       int e = 0;
       while (*s) {
         if (*s >= '0' && *s <= '9')
@@ -602,8 +607,8 @@ JsVarFloat stringToFloatWithRadix(
   if (endOfFloat) (*endOfFloat)=s;
   // check that we managed to parse something at least
   if (numberStart==s || // nothing
-      (numberStart[0]=='.' && s==&numberStart[1]) // just a '.'
-      ) return NAN;
+      (radix==10 && !hadDigits)) // no digits in the mantissa (eg just '.')
+    return NAN;
 
   if (isNegated) return -v;
   return v;
@@ -671,7 +676,7 @@ void ftoa_bounded_extra(JsVarFloat val,char *str, size_t len, int radix, int fra
           val /= 100000;
           exponent += 5;
         }
-        while (val>10) {
+        while (val>=10) { // >= so we get 1e21 not 10e20
           val /= 10;
           exponent ++;
         }
@@ -743,6 +748,7 @@ JsVarFloat wrapAround(JsVarFloat val, JsVarFloat size) {
   if (size<0.0) return 0.0;
   val = val / size;
   val = val - (int)val;
+  if (val<0.0) val+=1.0;
   return val * size;
 }
 

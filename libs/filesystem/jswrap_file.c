@@ -292,6 +292,16 @@ static bool allocateJsFile(JsFile* file, FileMode mode, FileType type) {
   "return_object" : "File"
 }
 Open a file
+
+```
+var f = E.openFile("log.txt", "w");
+f.write("Hello World\n");
+f.close();
+f = E.openFile("log.txt", "a"); // append
+f.write("Line 2\n");
+f.close();
+require("fs").readFileSync("log.txt") // returns "Hello World\nLine 2\n"
+```
 */
 JsVar *jswrap_E_openFile(JsVar* path, JsVar* mode) {
   FRESULT res = FR_INVALID_NAME;
@@ -387,6 +397,12 @@ JsVar *jswrap_E_openFile(JsVar* path, JsVar* mode) {
   "generate_full" : "jswrap_file_close(parent)"
 }
 Close an open file.
+
+```
+var f = E.openFile("log.txt", "w");
+f.write("Hello");
+f.close(); // the File object can't be used after this
+```
 */
 void jswrap_file_close(JsVar* parent) {
   if (jsfsInit()) {
@@ -431,6 +447,12 @@ makes it slow (but also safe!). You can use `E.setFlags({unsyncFiles:1})` to
 disable this behaviour and really speed up writes - but then you must be sure to
 close all files you are writing before power is lost or you will cause damage to
 your SD card's filesystem.
+
+```
+var f = E.openFile("log.txt", "w");
+f.write("Hello World") // returns 11
+f.close();
+```
 */
 size_t jswrap_file_write(JsVar* parent, JsVar* buffer) {
   if (!buffer) return 0;
@@ -498,6 +520,15 @@ size_t jswrap_file_write(JsVar* parent, JsVar* buffer) {
   "return" : ["JsVar","A string containing the characters that were read"]
 }
 Read data in a file in byte size chunks
+
+```
+require("fs").writeFileSync("log.txt", "Hello World");
+var f = E.openFile("log.txt", "r");
+f.read(5) // returns "Hello"
+f.read(100) // returns " World"
+f.read(5) // returns undefined - the end of the file was reached
+f.close();
+```
 */
 JsVar *jswrap_file_read(JsVar* parent, int length) {
   if (length<0) length=0;
@@ -571,6 +602,14 @@ JsVar *jswrap_file_read(JsVar* parent, int length) {
   ]
 }
 Skip the specified number of bytes forward in the file
+
+```
+require("fs").writeFileSync("log.txt", "Hello World");
+var f = E.openFile("log.txt", "r");
+f.skip(6);
+f.read(5) // returns "World"
+f.close();
+```
 */
 /*JSON{
   "type" : "method",
@@ -582,6 +621,15 @@ Skip the specified number of bytes forward in the file
   ]
 }
 Seek to a certain position in the file
+
+```
+require("fs").writeFileSync("log.txt", "Hello World");
+var f = E.openFile("log.txt", "r");
+f.read(11);
+f.seek(6); // move to byte 6 in the file
+f.read(5) // returns "World"
+f.close();
+```
 */
 void jswrap_file_skip_or_seek(JsVar* parent, int nBytes, bool is_skip) {
   if (nBytes<0) {
@@ -620,5 +668,13 @@ void jswrap_file_skip_or_seek(JsVar* parent, int nBytes, bool is_skip) {
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this file to a stream (an object with a 'write' method)
+
+```
+require("fs").writeFileSync("log.txt", "Hello World");
+var f = E.openFile("log.txt", "r");
+f.pipe({ write : function(d) { print("Got", JSON.stringify(d)); } },
+       { chunkSize : 6, complete : function() { print("Done"); f.close(); } });
+// prints 'Got "Hello "', 'Got "World"' then 'Done'
+```
 */
 

@@ -90,14 +90,22 @@ This is a standard JavaScript class that contains useful Maths routines
   "name" : "E",
   "generate_full" : "2.718281828459045",
   "return" : ["float","The value of E - 2.718281828459045"]
-}*/
+}
+```
+Math.E // returns 2.718
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
   "name" : "PI",
   "generate_full" : "PI",
   "return" : ["float","The value of PI - 3.141592653589793"]
-}*/
+}
+```
+Math.PI // returns 3.1416
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -105,7 +113,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.6931471805599453",
   "return" : ["float","The natural logarithm of 2 - 0.6931471805599453"]
-}*/
+}
+```
+Math.LN2 // returns 0.6931
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -113,7 +125,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "2.302585092994046",
   "return" : ["float","The natural logarithm of 10 - 2.302585092994046"]
-}*/
+}
+```
+Math.LN10 // returns 2.3026
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -121,7 +137,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "1.4426950408889634",
   "return" : ["float","The base 2 logarithm of e - 1.4426950408889634"]
-}*/
+}
+```
+Math.LOG2E // returns 1.4427
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -129,7 +149,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.4342944819032518",
   "return" : ["float","The base 10 logarithm of e - 0.4342944819032518"]
-}*/
+}
+```
+Math.LOG10E // returns 0.4343
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -137,7 +161,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "1.4142135623730951",
   "return" : ["float","The square root of 2 - 1.4142135623730951"]
-}*/
+}
+```
+Math.SQRT2 // returns 1.4142
+```
+*/
 /*JSON{
   "type" : "staticproperty",
   "class" : "Math",
@@ -145,7 +173,11 @@ This is a standard JavaScript class that contains useful Maths routines
   "ifndef" : "SAVE_ON_FLASH",
   "generate_full" : "0.7071067811865476",
   "return" : ["float","The square root of 1/2 - 0.7071067811865476"]
-}*/
+}
+```
+Math.SQRT1_2 // returns 0.7071
+```
+*/
 
 
 /*JSON{
@@ -157,7 +189,11 @@ This is a standard JavaScript class that contains useful Maths routines
     ["x","float","A floating point value"]
   ],
   "return" : ["float","The absolute value of x (eg, ```Math.abs(2)==2```, but also ```Math.abs(-2)==2```)"]
-}*/
+}
+```
+Math.abs(-5) // returns 5
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -168,7 +204,12 @@ This is a standard JavaScript class that contains useful Maths routines
     ["x","float","The value to get the arc cosine of"]
   ],
   "return" : ["float","The arc cosine of x, between 0 and PI"]
-}*/
+}
+```
+Math.acos(0) // returns 1.5708 (PI/2)
+Math.acos(1) // returns 0
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -179,7 +220,12 @@ This is a standard JavaScript class that contains useful Maths routines
     ["x","float","The value to get the arc sine of"]
   ],
   "return" : ["float","The arc sine of x, between -PI/2 and PI/2"]
-}*/
+}
+```
+Math.asin(1) // returns 1.5708 (PI/2)
+Math.asin(0) // returns 0
+```
+*/
 JsVarFloat jswrap_math_asin(JsVarFloat x) {
   return jswrap_math_atan(x / jswrap_math_sqrt(1-x*x));
 }
@@ -192,7 +238,11 @@ JsVarFloat jswrap_math_asin(JsVarFloat x) {
     ["x","float","The value to get the arc tangent of"]
   ],
   "return" : ["float","The arc tangent of x, between -PI/2 and PI/2"]
-}*/
+}
+```
+Math.atan(1) // returns 0.7854 (PI/4)
+```
+*/
 double jswrap_math_atan(double x) {
 #ifdef SAVE_ON_FLASH_MATH
   /* To save on flash, do our own atan function that's slower/nastier
@@ -208,6 +258,10 @@ double jswrap_math_atan(double x) {
     x = 1/x;
     offset = true;
   }
+  /* The series converges very slowly as x approaches 1 (atan(1) was out by 0.012)
+   * so above tan(PI/8) use atan(x) = PI/4 + atan((x-1)/(x+1)), which keeps |x|<=tan(PI/8) */
+  bool quarter = x > 0.41421356237309503;
+  if (quarter) x = (x-1)/(x+1);
 
   // Taylor series expansion of 'atan'
   double r = x; // running total
@@ -220,6 +274,7 @@ double jswrap_math_atan(double x) {
     if (i&1) r-=term; else r+=term;
   }
   // symmetry
+  if (quarter) r+=PI/4;
   if (offset) r=(PI/2)-r;
   if (negate) r=-r;
   return r;
@@ -239,18 +294,23 @@ double jswrap_math_atan(double x) {
     ["x","float","The X-part of the angle to get the arc tangent of"]
   ],
   "return" : ["float","The arc-tangent of Y/X, between -PI and PI"]
-}*/
+}
+```
+Math.atan2(1, 1) // returns 0.7854 (PI/4)
+Math.atan2(1, 0)*180/Math.PI // returns 90
+```
+*/
 double jswrap_math_atan2(double y, double x) {
 #ifdef SAVE_ON_FLASH_MATH
   if (x>0) return jswrap_math_atan(y/x);
   if (x<0) {
     if (y>=0) return jswrap_math_atan(y/x)+PI;
     else return jswrap_math_atan(y/x)-PI;
-  } else { // X==0
+  } else if (x==0) {
     if (y>0) return PI/2;
     else if (y<0) return -PI/2;
-    else return NAN;
-  }
+    else return y; // atan2(0,0) is 0 (or -0 for atan2(-0,0)), and NaN if y is NaN
+  } else return NAN; // x is NaN
 #else
   return atan2(y, x);
 #endif
@@ -266,7 +326,12 @@ double jswrap_math_atan2(double y, double x) {
     ["theta","float","The angle to get the cosine of"]
   ],
   "return" : ["float","The cosine of theta"]
-}*/
+}
+```
+Math.cos(0) // returns 1
+Math.cos(Math.PI) // returns -1
+```
+*/
 
 double jswrap_math_mod(double x, double y) {
   double a, b;
@@ -345,14 +410,24 @@ double jswrap_math_pow(double x, double y) {
     ["y","float","The power x should be raised to"]
   ],
   "return" : ["float","x raised to the power y (x^y)"]
-}*/
+}
+```
+Math.pow(2, 8) // returns 256
+Math.pow(9, 0.5) // returns 3
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
   "name" : "random",
   "generate_full" : "(JsVarFloat)rand() / (JsVarFloat)((unsigned)RAND_MAX+1)",
   "return" : ["float","A random number X, where `0 <= X < 1`"]
-}*/
+}
+```
+Math.random() // returns a number between 0 (inclusive) and 1 (exclusive)
+Math.floor(Math.random()*6)+1 // a random integer from 1 to 6
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -371,6 +446,10 @@ the values produced will be less randomly distributed, and no values above `0x7F
 If `val==undefined` or `val<=0` a **32 bit** random number will be returned as an int (`-2147483648` .. `2147483647`).
 
 **Note:** this is not part of the JS spec, but is included in Espruino as it makes a lot of sense on embedded targets
+
+```
+Math.randInt(6)+1 // returns a random integer from 1 to 6
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -381,7 +460,13 @@ If `val==undefined` or `val<=0` a **32 bit** random number will be returned as a
     ["x","float","The value to round"]
   ],
   "return" : ["JsVar","x, rounded to the nearest integer"]
-}*/
+}
+```
+Math.round(2.4) // returns 2
+Math.round(2.5) // returns 3
+Math.round(-2.5) // returns -2
+```
+*/
 JsVar *jswrap_math_round(double x) {
   if (!isfinite(x) || isNegativeZero(x)) return jsvNewFromFloat(x);
   double r = floor(x);
@@ -402,7 +487,12 @@ JsVar *jswrap_math_round(double x) {
     ["theta","float","The angle to get the sine of"]
   ],
   "return" : ["float","The sine of theta"]
-}*/
+}
+```
+Math.sin(Math.PI/2) // returns 1
+Math.sin(30*Math.PI/180) // returns 0.5 - convert degrees to radians first
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -412,7 +502,11 @@ JsVar *jswrap_math_round(double x) {
     ["theta","float","The angle to get the tangent of"]
   ],
   "return" : ["float","The tangent of theta"]
-}*/ // note - we're trying to avoid having to use cos here
+}
+```
+Math.tan(Math.PI/4) // returns 1
+```
+*/ // note - we're trying to avoid having to use cos here
 
 /* we could use the real sqrt - but re-use pow to save on code space */
 /*JSON{
@@ -425,7 +519,11 @@ JsVar *jswrap_math_round(double x) {
     ["x","float","The value to take the square root of"]
   ],
   "return" : ["float","The square root of x"]
-}*/
+}
+```
+Math.sqrt(16) // returns 4
+```
+*/
 
 double jswrap_math_sqrt(double x) {
   return (x>=0) ? exp(log(x) * 0.5) : NAN;
@@ -440,7 +538,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value to round up"]
   ],
   "return" : ["float","x, rounded upwards to the nearest integer"]
-}*/
+}
+```
+Math.ceil(1.2) // returns 2
+Math.ceil(-1.2) // returns -1
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "class" : "Math",
@@ -450,7 +553,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value to round down"]
   ],
   "return" : ["float","x, rounded downwards to the nearest integer"]
-}*/
+}
+```
+Math.floor(1.8) // returns 1
+Math.floor(-1.2) // returns -2
+```
+*/
 
 /*JSON{
   "type" : "staticmethod",
@@ -462,7 +570,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value raise E to the power of"]
   ],
   "return" : ["float","E^x"]
-}*/
+}
+```
+Math.exp(1) // returns 2.71828 (Math.E)
+Math.exp(0) // returns 1
+```
+*/
 /*JSON{
   "type" : "staticmethod",
   "ifndef" : "SAVE_ON_FLASH_EXTREME",
@@ -473,7 +586,12 @@ double jswrap_math_sqrt(double x) {
     ["x","float","The value to take the logarithm (base E) root of"]
   ],
   "return" : ["float","The log (base E) of x"]
-}*/
+}
+```
+Math.log(Math.E) // returns 1
+Math.log(100)/Math.LN10 // returns 2 - log base 10
+```
+*/
 
 /*JSON{
   "type" : "staticmethod",
@@ -490,6 +608,11 @@ double jswrap_math_sqrt(double x) {
 }
 DEPRECATED - Please use `E.clip()` instead. Clip a number to be between min and
 max (inclusive)
+
+```
+// Deprecated - use E.clip
+Math.clip(5, 0, 3) // returns 3
+```
 */
 JsVarFloat jswrap_math_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   if (x<min) x=min;
@@ -507,12 +630,19 @@ JsVarFloat jswrap_math_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
     ["x","float","A floating point value to wrap"],
     ["max","float","The largest the value should be"]
   ],
-  "return" : ["float","The value of x, wrapped so as not to be below min or above max."]
+  "return" : ["float","The value of x, wrapped so as not to be below 0 or above max."]
 }
 DEPRECATED - This is not part of standard JavaScript libraries
 
 Wrap a number around if it is less than 0 or greater than or equal to max. For
-instance you might do: ```Math.wrap(angleInDegrees, 360)```
+instance you might do: `Math.wrap(angleInDegrees, 360)`
+
+```
+Math.wrap(1, 5); // returns 1
+Math.wrap(7.5, 5); // returns 2.5
+Math.wrap(-5.5, 5); // returns 4.5
+Math.wrap(1, 0.3); // returns 0.1
+```
 */
 
 /*JSON{
@@ -526,6 +656,11 @@ instance you might do: ```Math.wrap(angleInDegrees, 360)```
   "return" : ["float","The minimum of the supplied values"]
 }
 Find the minimum of a series of numbers
+
+```
+Math.min(3, 1, 2) // returns 1
+Math.min.apply(null, [3,1,2]) // returns 1
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -538,6 +673,11 @@ Find the minimum of a series of numbers
   "return" : ["float","The maximum of the supplied values"]
 }
 Find the maximum of a series of numbers
+
+```
+Math.max(3, 1, 2) // returns 3
+Math.max.apply(null, [3,1,2]) // returns 3
+```
 */
 JsVarFloat jswrap_math_minmax(JsVar *args, bool isMax) {
   JsVarFloat v = isMax ? -INFINITY : INFINITY;
@@ -565,7 +705,13 @@ JsVarFloat jswrap_math_minmax(JsVar *args, bool isMax) {
     ["x","float","The value to get the sign from"]
   ],
   "return" : ["int","sign on x - -1, 1, or 0"]
-}*/
+}
+```
+Math.sign(-5) // returns -1
+Math.sign(0) // returns 0
+Math.sign(3) // returns 1
+```
+*/
 int jswrap_math_sign(double x)
 {
   if (x == 0 || isNegativeZero(x))

@@ -61,6 +61,17 @@ The HTTP server request
 The 'data' event is called when data is received. If a handler is defined with
 `X.on('data', function(data) { ... })` then it will be called, otherwise data
 will be stored in an internal buffer, where it can be retrieved with `X.read()`
+
+```
+require("http").createServer(function (req, res) {
+  var body = "";
+  req.on("data", function(data) { body += data; });
+  req.on("end", function() {
+    print("Received", body); // eg. the contents of a POST request
+    res.end("Got "+body.length+" bytes");
+  });
+}).listen(80);
+```
 */
 /*JSON{
   "type" : "event",
@@ -68,6 +79,13 @@ will be stored in an internal buffer, where it can be retrieved with `X.read()`
   "name" : "close"
 }
 Called when the connection closes.
+
+```
+require("http").createServer(function (req, res) {
+  req.on("close", function() { print("Request finished"); });
+  res.end("OK");
+}).listen(80);
+```
 */
 
 
@@ -79,6 +97,13 @@ Called when the connection closes.
     "return" : ["JsVar", "An object mapping header name to value" ]
 }
 The headers to sent to the server with this HTTP request.
+
+```
+require("http").createServer(function (req, res) {
+  print(req.headers["User-Agent"]); // eg. "Mozilla/5.0 ..."
+  res.end("OK");
+}).listen(80);
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -88,6 +113,15 @@ The headers to sent to the server with this HTTP request.
     "return" : ["JsVar", "A string" ]
 }
 The HTTP method used with this request. Often `"GET"`.
+
+```
+require("http").createServer(function (req, res) {
+  if (req.method == "POST") {
+    // read the request body with req.on("data", ...)
+  }
+  res.end("You sent a "+req.method+" request"); // eg. "GET"
+}).listen(80);
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -100,6 +134,20 @@ The URL requested in this HTTP request, for instance:
 
 * `"/"` - the main page
 * `"/favicon.ico"` - the web page's icon
+
+```
+require("http").createServer(function (req, res) {
+  // for a request to http://<device ip>/led?on=1, req.url is "/led?on=1"
+  var u = url.parse(req.url, true);
+  if (u.pathname == "/led") {
+    print("LED", u.query.on); // prints "LED 1"
+    res.end("OK");
+  } else {
+    res.writeHead(404);
+    res.end("Not found");
+  }
+}).listen(80);
+```
 *//*Documentation only*/
 
 /*JSON{
@@ -111,6 +159,16 @@ The URL requested in this HTTP request, for instance:
 }
 Return how many bytes are available to read. If there is already a listener for
 data, this will always return 0.
+
+```
+// without a 'data' handler, data from the request is buffered
+require("http").createServer(function (req, res) {
+  setTimeout(function() {
+    print(req.available(), "bytes:", req.read());
+    res.end("OK");
+  }, 100);
+}).listen(80);
+```
 */
 /*JSON{
   "type" : "method",
@@ -123,6 +181,16 @@ data, this will always return 0.
   "return" : ["JsVar","A string containing the required bytes."]
 }
 Return a string containing characters that have been received
+
+```
+// without a 'data' handler, data from the request is buffered
+require("http").createServer(function (req, res) {
+  setTimeout(function() {
+    var body = req.read(); // read all the data received so far
+    res.end("Got "+body.length+" bytes");
+  }, 100);
+}).listen(80);
+```
 */
 /*JSON{
   "type" : "method",
@@ -137,6 +205,15 @@ Return a string containing characters that have been received
   "typescript": "pipe(dest: any, options?: PipeOptions): void"
 }
 Pipe this to a stream (an object with a 'write' method)
+
+```
+// save the body of a POST request to a file
+require("http").createServer(function (req, res) {
+  req.pipe(E.openFile("upload.txt", "w"), {
+    complete : function() { res.end("Saved!"); }
+  });
+}).listen(80);
+```
 */
 
 /*JSON{
@@ -153,6 +230,18 @@ The HTTP server response
 }
 An event that is fired when the buffer is empty and it can accept more data to
 send.
+
+```
+// stream a large response a line at a time, without using much RAM
+require("http").createServer(function (req, res) {
+  var line = 0;
+  res.writeHead(200, {"Content-Type": "text/plain"});
+  res.on("drain", function() { // called when we can send more data
+    if (line < 1000) res.write("Line "+(line++)+"\n");
+    else res.end();
+  });
+}).listen(80);
+```
 */
 /*JSON{
   "type" : "event",
@@ -160,6 +249,13 @@ send.
   "name" : "close"
 }
 Called when the connection closes.
+
+```
+require("http").createServer(function (req, res) {
+  res.on("close", function() { print("Response sent"); });
+  res.end("Hello World");
+}).listen(80);
+```
 */
 
 /*JSON{
@@ -176,6 +272,18 @@ The HTTP client request, returned by `http.request()` and `http.get()`.
 }
 An event that is fired when the buffer is empty and it can accept more data to
 send.
+
+```
+// stream a large POST request without using much RAM
+var line = 0;
+var req = require("http").request({host:"192.168.1.10", path:"/upload", method:"POST"}, function(res) {
+  print("Status", res.statusCode);
+});
+req.on("drain", function() { // called when we can send more data
+  if (line < 100) req.write("Line "+(line++)+"\n");
+  else req.end();
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -186,6 +294,15 @@ An event that is fired if there is an error making the request and the response
 callback has not been invoked. In this case the error event concludes the
 request attempt. The error event function receives an error object as parameter
 with a `code` field and a `message` field.
+
+```
+var req = require("http").get("http://192.168.1.123/", function(res) {
+  res.on("data", function(d) { print(d); });
+});
+req.on("error", function(e) {
+  print("Error:", e.message); // eg. if the host can't be reached
+});
+```
 */
 
 /*JSON{
@@ -207,6 +324,14 @@ The HTTP client response, passed to the callback of `http.request()` an
 The 'data' event is called when data is received. If a handler is defined with
 `X.on('data', function(data) { ... })` then it will be called, otherwise data
 will be stored in an internal buffer, where it can be retrieved with `X.read()`
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  var contents = "";
+  res.on("data", function(data) { contents += data; });
+  res.on("close", function() { print("Got", contents.length, "bytes"); });
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -215,6 +340,16 @@ will be stored in an internal buffer, where it can be retrieved with `X.read()`
 }
 Called when the connection closes with one `hadError` boolean parameter, which
 indicates whether an error occurred.
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  var contents = "";
+  res.on("data", function(data) { contents += data; });
+  res.on("close", function(hadError) {
+    if (!hadError) print("Got", contents.length, "bytes");
+  });
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -225,6 +360,14 @@ An event that is fired if there is an error receiving the response. The error
 event function receives an error object as parameter with a `code` field and a
 `message` field. After the error event the close even will also be triggered to
 conclude the HTTP request/response.
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  res.on("error", function(e) {
+    print("Error receiving data:", e.message);
+  });
+});
+```
 */
 /*JSON{
     "type" : "property",
@@ -234,6 +377,12 @@ conclude the HTTP request/response.
     "return" : ["JsVar", "An object mapping header name to value" ]
 }
 The headers received along with the HTTP response
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  print(res.headers["Content-Type"]); // eg. "text/html"
+});
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -243,6 +392,12 @@ The headers received along with the HTTP response
     "return" : ["JsVar", "The status code as a String" ]
 }
 The HTTP response's status code - usually `"200"` if all went well
+
+```
+require("http").get("http://www.espruino.com/does-not-exist", function(res) {
+  print(res.statusCode); // prints "404"
+});
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -252,6 +407,12 @@ The HTTP response's status code - usually `"200"` if all went well
     "return" : ["JsVar", "An String Status Message" ]
 }
 The HTTP response's status message - Usually `"OK"` if all went well
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  print(res.statusCode, res.statusMessage); // eg. "200 OK"
+});
+```
 *//*Documentation only*/
 /*JSON{
     "type" : "property",
@@ -261,6 +422,12 @@ The HTTP response's status message - Usually `"OK"` if all went well
     "return" : ["JsVar", "Th" ]
 }
 The HTTP version reported back by the server - usually `"1.1"`
+
+```
+require("http").get("http://www.espruino.com/", function(res) {
+  print("HTTP version", res.httpVersion); // eg. "1.1"
+});
+```
 *//*Documentation only*/
 /*JSON{
   "type" : "method",
@@ -271,6 +438,15 @@ The HTTP version reported back by the server - usually `"1.1"`
 }
 Return how many bytes are available to read. If there is a 'data' event handler,
 this will always return 0.
+
+```
+// without a 'data' handler, data from the response is buffered
+require("http").get("http://www.espruino.com/", function(res) {
+  setTimeout(function() {
+    print(res.available(), "bytes:", res.read());
+  }, 500);
+});
+```
 */
 /*JSON{
   "type" : "method",
@@ -283,6 +459,15 @@ this will always return 0.
   "return" : ["JsVar","A string containing the required bytes."]
 }
 Return a string containing characters that have been received
+
+```
+// without a 'data' handler, data from the response is buffered
+require("http").get("http://www.espruino.com/", function(res) {
+  res.on("close", function() {
+    print("Got", res.read());
+  });
+});
+```
 */
 /*JSON{
   "type" : "method",
@@ -297,6 +482,13 @@ Return a string containing characters that have been received
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this to a stream (an object with a 'write' method)
+
+```
+// download a web page straight to a file
+require("http").get("http://www.espruino.com/", function(res) {
+  res.pipe(E.openFile("page.html", "w"));
+});
+```
 */
 
 
@@ -324,6 +516,14 @@ Create an HTTP Server
 When a request to the server is made, the callback is called. In the callback
 you can use the methods on the response (`httpSRs`) to send data. You can also
 add `request.on('data',function() { ... })` to listen for POSTed data
+
+```
+require("http").createServer(function (req, res) {
+  res.writeHead(200, {"Content-Type": "text/plain"});
+  res.end("Hello World");
+}).listen(8080);
+// visiting http://<device ip>:8080 shows "Hello World"
+```
 */
 
 JsVar *jswrap_http_createServer(JsVar *callback) {
@@ -448,6 +648,13 @@ JsVar *jswrap_http_get(JsVar *options, JsVar *callback) {
   "return" : ["JsVar","The HTTP server instance that 'listen' was called on"]
 }
 Start listening for new HTTP connections on the given port
+
+```
+var server = require("http").createServer(function (req, res) {
+  res.end("Hello World");
+});
+server.listen(8080); // start listening on port 8080
+```
 */
 // Re-use existing
 
@@ -458,6 +665,15 @@ Start listening for new HTTP connections on the given port
   "generate" : "jswrap_net_server_close"
 }
 Stop listening for new HTTP connections
+
+```
+var server = require("http").createServer(function (req, res) {
+  res.end("Hello World");
+});
+server.listen(8080);
+// later...
+server.close(); // stop accepting new connections
+```
 */
 // Re-use existing
 
@@ -498,6 +714,15 @@ This function writes the `data` argument as a string. Data that is passed in
 (including arrays) will be converted to a string with the normal JavaScript
 `toString` method. For more information about sending binary data see
 `Socket.write`
+
+```
+require("http").createServer(function (req, res) {
+  res.writeHead(200, {"Content-Type": "text/html"});
+  res.write("<html><body>");
+  res.write("<h1>Temperature is "+E.getTemperature()+"</h1>");
+  res.end("</body></html>");
+}).listen(80);
+```
 */
 bool jswrap_httpSRs_write(JsVar *parent, JsVar *data) {
   serverResponseWrite(parent, data);
@@ -514,6 +739,13 @@ bool jswrap_httpSRs_write(JsVar *parent, JsVar *data) {
   ]
 }
 See `Socket.write` for more information about the data argument
+
+```
+require("http").createServer(function (req, res) {
+  res.writeHead(200);
+  res.end("Hello World"); // send the data, then close the connection
+}).listen(80);
+```
 */
 void jswrap_httpSRs_end(JsVar *parent, JsVar *data) {
   if (!jsvIsUndefined(data)) jswrap_httpSRs_write(parent, data);
@@ -536,6 +768,18 @@ done automatically the first time data is written to the response.
 
 This cannot be called twice, or after data has already been sent in the
 response.
+
+```
+require("http").createServer(function (req, res) {
+  if (req.url == "/") {
+    res.writeHead(200, {"Content-Type": "text/html"});
+    res.end("<h1>Hello</h1>");
+  } else {
+    res.writeHead(404, {"Content-Type": "text/plain"});
+    res.end("Not found");
+  }
+}).listen(80);
+```
 */
 void jswrap_httpSRs_writeHead(JsVar *parent, int statusCode, JsVar *headers) {
   serverResponseWriteHead(parent, statusCode, headers);
@@ -556,6 +800,14 @@ Set a value to send in the header of this HTTP response. This updates the
 
 Any headers supplied to `writeHead` will overwrite any headers with the same
 name.
+
+```
+require("http").createServer(function (req, res) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.end(JSON.stringify({temperature:E.getTemperature()}));
+}).listen(80);
+```
 */
 void jswrap_httpSRs_setHeader(JsVar *parent, JsVar *name, JsVar *value) {
   serverResponseSetHeader(parent, name, value);
@@ -579,6 +831,17 @@ This function writes the `data` argument as a string. Data that is passed in
 (including arrays) will be converted to a string with the normal JavaScript
 `toString` method. For more information about sending binary data see
 `Socket.write`
+
+```
+var req = require("http").request({
+  host: "192.168.1.10", path: "/data", method: "POST",
+  headers: {"Content-Type": "application/json"}
+}, function(res) {
+  print("Status", res.statusCode);
+});
+req.write(JSON.stringify({temperature:21}));
+req.end();
+```
 */
 // Re-use existing
 
@@ -594,6 +857,13 @@ This function writes the `data` argument as a string. Data that is passed in
 Finish this HTTP request - optional data to append as an argument
 
 See `Socket.write` for more information about the data argument
+
+```
+var req = require("http").request({host: "192.168.1.10", path: "/data", method: "POST"}, function(res) {
+  print("Status", res.statusCode);
+});
+req.end("Hello World"); // send data and finish the request
+```
 */
 // Re-use existing
 

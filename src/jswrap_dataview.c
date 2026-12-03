@@ -24,7 +24,9 @@
   "class" : "DataView",
   "ifndef" : "SAVE_ON_FLASH"
 }
-This class helps
+This class helps to read and write binary data of different types (integers
+and floats, signed or unsigned, big or little endian) at any byte offset in an
+`ArrayBuffer`.
  */
 
 /*JSON{
@@ -125,6 +127,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getFloat32(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0x3F,0xC0,0,0]).buffer);
+d.getFloat32(0) // returns 1.5
+```
 */
 /*JSON{
   "type" : "method",
@@ -139,6 +145,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getFloat64(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0x40,0x09,0x21,0xFB,0x54,0x44,0x2D,0x18]).buffer);
+d.getFloat64(0) // returns 3.14159 (Math.PI)
+```
 */
 /*JSON{
   "type" : "method",
@@ -153,6 +163,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getInt8(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0xFF,0x7F]).buffer);
+d.getInt8(0) // returns -1
+```
 */
 /*JSON{
   "type" : "method",
@@ -167,6 +181,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getInt16(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0xFF,0xFE]).buffer);
+d.getInt16(0) // returns -2
+```
 */
 /*JSON{
   "type" : "method",
@@ -181,6 +199,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getInt32(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0xFF,0xFF,0xFF,0xFB]).buffer);
+d.getInt32(0) // returns -5
+```
 */
 /*JSON{
   "type" : "method",
@@ -195,6 +217,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getUint8(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0xFF,0x7F]).buffer);
+d.getUint8(0) // returns 255
+```
 */
 /*JSON{
   "type" : "method",
@@ -209,6 +235,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getUint16(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0x12,0x34]).buffer);
+d.getUint16(0) // returns 0x1234 (big endian)
+d.getUint16(0, true) // returns 0x3412 (little endian)
+```
 */
 /*JSON{
   "type" : "method",
@@ -223,6 +254,10 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "getUint32(byteOffset: number, littleEndian?: boolean): number;"
 }
+```
+var d = new DataView(new Uint8Array([0xDE,0xAD,0xBE,0xEF]).buffer);
+d.getUint32(0).toString(16) // returns "deadbeef"
+```
 */
 
 // =============================================================================  SET
@@ -240,6 +275,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setFloat32(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(4);
+new DataView(a.buffer).setFloat32(0, 1.5);
+a // returns new Uint8Array([0x3F,0xC0,0,0])
+```
 */
 /*JSON{
   "type" : "method",
@@ -254,6 +294,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setFloat64(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(8);
+new DataView(a.buffer).setFloat64(0, 1.5);
+a // returns new Uint8Array([0x3F,0xF8,0,0,0,0,0,0])
+```
 */
 /*JSON{
   "type" : "method",
@@ -268,6 +313,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setInt8(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(1);
+new DataView(a.buffer).setInt8(0, -1);
+a // returns new Uint8Array([255])
+```
 */
 /*JSON{
   "type" : "method",
@@ -282,6 +332,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setInt16(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(2);
+new DataView(a.buffer).setInt16(0, -2);
+a // returns new Uint8Array([0xFF,0xFE])
+```
 */
 /*JSON{
   "type" : "method",
@@ -296,6 +351,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setInt32(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(4);
+new DataView(a.buffer).setInt32(0, -5);
+a // returns new Uint8Array([0xFF,0xFF,0xFF,0xFB])
+```
 */
 /*JSON{
   "type" : "method",
@@ -310,6 +370,11 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setUint8(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(2);
+new DataView(a.buffer).setUint8(1, 42);
+a // returns new Uint8Array([0,42])
+```
 */
 /*JSON{
   "type" : "method",
@@ -324,6 +389,13 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setUint16(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(4);
+var d = new DataView(a.buffer);
+d.setUint16(0, 0x1234); // big endian
+d.setUint16(2, 0x1234, true); // little endian
+a // returns new Uint8Array([0x12,0x34,0x34,0x12])
+```
 */
 /*JSON{
   "type" : "method",
@@ -338,4 +410,9 @@ void jswrap_dataview_set(JsVar *dataview, JsVarDataArrayBufferViewType type, int
   "ifndef" : "SAVE_ON_FLASH",
   "typescript" : "setUint32(byteOffset: number, value: number, littleEndian?: boolean): void;"
 }
+```
+var a = new Uint8Array(4);
+new DataView(a.buffer).setUint32(0, 0xDEADBEEF, true);
+a // returns new Uint8Array([0xEF,0xBE,0xAD,0xDE])
+```
 */

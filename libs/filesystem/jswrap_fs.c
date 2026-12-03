@@ -76,12 +76,18 @@ extern void jsfsReportError(const char *msg, FRESULT res);
   "params" : [
     ["path","JsVar","The path of the directory to list. If it is not supplied, '' is assumed, which will list the root directory"]
   ],
-  "return" : ["JsVar","An array of filename strings (or undefined if the directory couldn't be listed)"]
+  "return" : ["JsVar","An array of filename strings. If the directory can't be listed an exception is thrown (Linux builds return `undefined` instead)"]
 }
 List all files in the supplied directory, returning them as an array of strings.
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+require("fs").writeFileSync("hello.txt", "Hello");
+require("fs").readdir() // e.g. returns ["hello.txt"]
+require("fs").readdir().includes("hello.txt") // returns true
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -92,9 +98,15 @@ the 'Sync' version.
   "params" : [
     ["path","JsVar","The path of the directory to list. If it is not supplied, '' is assumed, which will list the root directory"]
   ],
-  "return" : ["JsVar","An array of filename strings (or undefined if the directory couldn't be listed)"]
+  "return" : ["JsVar","An array of filename strings. If the directory can't be listed an exception is thrown (Linux builds return `undefined` instead)"]
 }
 List all files in the supplied directory, returning them as an array of strings.
+
+```
+require("fs").writeFileSync("hello.txt", "Hello");
+require("fs").readdirSync() // e.g. returns ["hello.txt"]
+require("fs").readdirSync().includes("hello.txt") // returns true
+```
 */
 
 JsVar *jswrap_fs_readdir(JsVar *path) {
@@ -158,12 +170,17 @@ JsVar *jswrap_fs_readdir(JsVar *path) {
     ["path","JsVar","The path of the file to write"],
     ["data","JsVar","The data to write to the file"]
   ],
-  "return" : ["bool","True on success, false on failure"]
+  "return" : ["bool","True on success, or false if no data was written. An exception is thrown if the file can't be opened"]
 }
 Write the data to the given file
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+require("fs").writeFile("hello.txt", "Hello World") // returns true
+require("fs").readFileSync("hello.txt") // returns "Hello World"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -175,9 +192,14 @@ the 'Sync' version.
     ["path","JsVar","The path of the file to write"],
     ["data","JsVar","The data to write to the file"]
   ],
-  "return" : ["bool","True on success, false on failure"]
+  "return" : ["bool","True on success, or false if no data was written. An exception is thrown if the file can't be opened"]
 }
 Write the data to the given file
+
+```
+require("fs").writeFileSync("hello.txt", "Hello World") // returns true
+require("fs").readFileSync("hello.txt") // returns "Hello World"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -188,12 +210,18 @@ Write the data to the given file
     ["path","JsVar","The path of the file to write"],
     ["data","JsVar","The data to write to the file"]
   ],
-  "return" : ["bool","True on success, false on failure"]
+  "return" : ["bool","True on success, or false if no data was written. An exception is thrown if the file can't be opened"]
 }
 Append the data to the given file, created a new file if it doesn't exist
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+require("fs").writeFileSync("log.txt", "Line 1\n");
+require("fs").appendFile("log.txt", "Line 2\n");
+require("fs").readFileSync("log.txt") // returns "Line 1\nLine 2\n"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -205,9 +233,15 @@ the 'Sync' version.
     ["path","JsVar","The path of the file to write"],
     ["data","JsVar","The data to write to the file"]
   ],
-  "return" : ["bool","True on success, false on failure"]
+  "return" : ["bool","True on success, or false if no data was written. An exception is thrown if the file can't be opened"]
 }
 Append the data to the given file, created a new file if it doesn't exist
+
+```
+require("fs").writeFileSync("log.txt", "Line 1\n");
+require("fs").appendFileSync("log.txt", "Line 2\n");
+require("fs").readFileSync("log.txt") // returns "Line 1\nLine 2\n"
+```
 */
 bool jswrap_fs_writeOrAppendFile(JsVar *path, JsVar *data, bool append) {
   if (!data) return false;
@@ -229,12 +263,17 @@ bool jswrap_fs_writeOrAppendFile(JsVar *path, JsVar *data, bool append) {
   "params" : [
     ["path","JsVar","The path of the file to read"]
   ],
-  "return" : ["JsVar","A string containing the contents of the file (or undefined if the file doesn't exist)"]
+  "return" : ["JsVar","A string containing the contents of the file. An exception is thrown if the file can't be read (e.g. if it doesn't exist)"]
 }
 Read all data from a file and return as a string
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+require("fs").writeFileSync("hello.txt", "Hello World");
+require("fs").readFile("hello.txt") // returns "Hello World"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -245,12 +284,17 @@ the 'Sync' version.
   "params" : [
     ["path","JsVar","The path of the file to read"]
   ],
-  "return" : ["JsVar","A string containing the contents of the file (or undefined if the file doesn't exist)"]
+  "return" : ["JsVar","A string containing the contents of the file. An exception is thrown if the file can't be read (e.g. if it doesn't exist)"]
 }
 Read all data from a file and return as a string.
 
 **Note:** The size of files you can load using this method is limited by the
 amount of available RAM. To read files a bit at a time, see the `File` class.
+
+```
+require("fs").writeFileSync("hello.txt", "Hello World");
+require("fs").readFileSync("hello.txt") // returns "Hello World"
+```
 */
 JsVar *jswrap_fs_readFile(JsVar *path) {
   JsVar *fMode = jsvNewFromString("r");
@@ -272,12 +316,18 @@ JsVar *jswrap_fs_readFile(JsVar *path) {
   "params" : [
     ["path","JsVar","The path of the file to delete"]
   ],
-  "return" : ["bool","True on success, or false on failure"]
+  "return" : ["bool","True on success. An exception is thrown on failure (e.g. if the file doesn't exist)"]
 }
 Delete the given file
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+require("fs").writeFileSync("hello.txt", "Hello");
+require("fs").unlink("hello.txt") // returns true
+require("fs").statSync("hello.txt") // returns undefined - the file no longer exists
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -288,9 +338,15 @@ the 'Sync' version.
   "params" : [
     ["path","JsVar","The path of the file to delete"]
   ],
-  "return" : ["bool","True on success, or false on failure"]
+  "return" : ["bool","True on success. An exception is thrown on failure (e.g. if the file doesn't exist)"]
 }
 Delete the given file
+
+```
+require("fs").writeFileSync("hello.txt", "Hello");
+require("fs").unlinkSync("hello.txt") // returns true
+require("fs").statSync("hello.txt") // returns undefined - the file no longer exists
+```
 */
 bool jswrap_fs_unlink(JsVar *path) {
   char pathStr[JS_DIR_BUF_SIZE] = "";
@@ -329,6 +385,14 @@ fields:
 
 size: size in bytes dir: a boolean specifying if the file is a directory or not
 mtime: A Date structure specifying the time the file was last modified
+
+```
+require("fs").writeFileSync("hello.txt", "Hello World");
+var s = require("fs").statSync("hello.txt");
+s.size // returns 11
+s.dir // returns false
+s.mtime instanceof Date // returns true
+```
 */
 JsVar *jswrap_fs_stat(JsVar *path) {
   char pathStr[JS_DIR_BUF_SIZE] = "";
@@ -446,12 +510,19 @@ JsVar *jswrap_fs_getfree(JsVar *path) {
   "params" : [
     ["path","JsVar","The name of the directory to create"]
   ],
-  "return" : ["bool","True on success, or false on failure"]
+  "return" : ["bool","True on success. An exception is thrown on failure (e.g. if the directory already exists)"]
 }
 Create the directory
 
 NOTE: Espruino does not yet support Async file IO, so this function behaves like
 the 'Sync' version.
+
+```
+var fs = require("fs");
+fs.mkdir("logs") // returns true
+fs.writeFileSync("logs/today.txt", "Hello");
+fs.statSync("logs").dir // returns true
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -462,9 +533,16 @@ the 'Sync' version.
   "params" : [
     ["path","JsVar","The name of the directory to create"]
   ],
-  "return" : ["bool","True on success, or false on failure"]
+  "return" : ["bool","True on success. An exception is thrown on failure (e.g. if the directory already exists)"]
 }
 Create the directory
+
+```
+var fs = require("fs");
+fs.mkdirSync("logs") // returns true
+fs.writeFileSync("logs/today.txt", "Hello");
+fs.statSync("logs").dir // returns true
+```
 */
 bool jswrap_fs_mkdir(JsVar *path) {
   char pathStr[JS_DIR_BUF_SIZE] = "";
@@ -493,7 +571,7 @@ bool jswrap_fs_mkdir(JsVar *path) {
   "name" : "mkfs",
   "ifdef" : "ESPR_FS_MKFS",
   "generate" : "jswrap_fs_mkfs",
-  "return" : ["bool","True on success, or false on failure"]
+  "return" : ["bool","True on success. An exception is thrown if formatting fails"]
 }
 Reformat the connected media to a FAT filesystem
 */

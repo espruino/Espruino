@@ -348,6 +348,14 @@ JsVar *jswrap_stepper_moveTo(JsVar *stepper, int position, JsVar *options) {
 Stop a stepper motor that is currently running.
 
 You can specify `.stop({turnOff:true})` to force the stepper motor to turn off.
+
+```
+var s = new Stepper({pins:[D1,D0,D2,D3], freq:200});
+s.moveTo(1000);
+setTimeout(function() {
+  s.stop({turnOff:true}); // stop early, and turn the motor off
+}, 1000);
+```
  */
 void jswrap_stepper_stop(JsVar *stepper, JsVar *options) {
   bool running = jsvObjectGetBoolChild(stepper, "running");
@@ -388,6 +396,13 @@ void jswrap_stepper_stop(JsVar *stepper, JsVar *options) {
   "return" : ["int","The current position of the stepper motor in steps"]
 }
 Get the current position of the stepper motor in steps
+
+```
+var s = new Stepper({pins:[D1,D0,D2,D3], freq:200});
+setWatch(function() {
+  s.moveTo(s.getPosition()+100); // move 100 steps on each button press
+}, BTN, {repeat:true, edge:"rising", debounce:50});
+```
 */
 int jswrap_stepper_getPosition(JsVar *stepper) {
   return jsvObjectGetIntegerChild(stepper, "pos");

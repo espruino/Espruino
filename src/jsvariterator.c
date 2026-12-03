@@ -865,7 +865,8 @@ JsVar *jsvIteratorSetValue(JsvIterator *it, JsVar *value) {
   case JSVI_FULLARRAY:  if (jsvIsIntegerish(it->it.obj.it.var) &&
                              jsvGetInteger(it->it.obj.it.var) == it->it.obj.index)
                           jsvObjectIteratorSetValue(&it->it.obj.it, value);
-                        jsvSetArrayItem(it->it.obj.var, it->it.obj.index, value);
+                        else
+                          jsvSetArrayItem(it->it.obj.var, it->it.obj.index, value);
                         break;
   case JSVI_OBJECT : jsvObjectIteratorSetValue(&it->it.obj.it, value); break;
   case JSVI_STRING : jsvStringIteratorSetChar(&it->it.str, (char)(jsvIsString(value) ? value->varData.str[0] : (char)jsvGetInteger(value))); break;
@@ -874,6 +875,18 @@ JsVar *jsvIteratorSetValue(JsvIterator *it, JsVar *value) {
   case JSVI_UNICODE: break; // can't set a unicode value
 #endif
   default: assert(0); break;
+  }
+  return value;
+}
+
+JsVar *jsvIteratorSetValueAndNext(JsvIterator *it, JsVar *value) {
+  if (it->type == JSVI_ARRAYBUFFER) {
+    jsvArrayBufferIteratorSetValue(&it->it.buf, value, false/*little endian*/);
+    // jsvArrayBufferIteratorSetValue only moves onwards if dataLen>1
+    jsvArrayBufferIteratorNext(&it->it.buf);
+  } else { // else fall back to normal iterator behaviour
+    jsvIteratorSetValue(it, value);
+    jsvIteratorNext(it);
   }
   return value;
 }

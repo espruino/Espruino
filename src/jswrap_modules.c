@@ -171,6 +171,11 @@ JsVar *jswrap_require(JsVar *moduleName) {
   "return" : ["JsVar","An array of module names"]
 }
 Return an array of module names that have been cached
+
+```
+Modules.addCached("myModule", "exports.hello = 42;");
+Modules.getCached() // returns ["myModule"]
+```
  */
 JsVar *jswrap_modules_getCached() {
   JsVar *arr = jsvNewEmptyArray();
@@ -200,6 +205,12 @@ JsVar *jswrap_modules_getCached() {
   "generate" : "jswrap_modules_removeAllCached"
 }
 Remove all cached modules
+
+```
+Modules.addCached("myModule", "exports.hello = 42;");
+Modules.removeAllCached();
+Modules.getCached() // returns []
+```
  */
 void jswrap_modules_removeAllCached() {
   JsVar *moduleList = jswrap_modules_getModuleList();
@@ -219,6 +230,13 @@ void jswrap_modules_removeAllCached() {
   ]
 }
 Add the given module to the cache
+
+```
+Modules.addCached("myModule", function() {
+  exports.hello = function(name) { return "Hello "+name; };
+});
+require("myModule").hello("World") // returns "Hello World"
+```
  */
 void jswrap_modules_addCached(JsVar *id, JsVar *sourceCode) {
   if (!jsvIsString(id) ||

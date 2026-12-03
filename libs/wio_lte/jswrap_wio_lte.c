@@ -40,6 +40,11 @@ Class containing utility functions for the Seeed WIO LTE board
     ]
 }
 Set the WIO's LED
+
+```
+WioLTE.setLEDPower(true);
+WioLTE.LED(255, 0, 0); // red
+```
 */
 void jswrap_wio_lte_led(int r, int g, int b) {
   if (r<0) r=0;
@@ -63,6 +68,10 @@ void jswrap_wio_lte_led(int r, int g, int b) {
 }
 Set the power of Grove connectors, except for `D38` and `D39` which are always
 on.
+
+```
+WioLTE.setGrovePower(true); // power the Grove connectors
+```
 */
 void jswrap_wio_lte_setGrovePower(bool pwr) {
   jshPinOutput(JSH_PORTB_OFFSET+10, pwr);
@@ -81,6 +90,11 @@ Turn power to the WIO's LED on or off.
 
 Turning the LED on won't immediately display a color - that must be done with
 `WioLTE.LED(r,g,b)`
+
+```
+WioLTE.setLEDPower(true);
+WioLTE.LED(0, 0, 255); // blue
+```
 */
 void jswrap_wio_lte_setLEDPower(bool pwr) {
   jshPinOutput(JSH_PORTA_OFFSET+8, pwr);

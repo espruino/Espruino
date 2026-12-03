@@ -68,6 +68,10 @@ console - which may make debugging difficult!
   "return" : ["JsVar","The version of Espruino"]
 }
 Returns the version of Espruino as a String
+
+```
+process.version // e.g. returns "2v29"
+```
  */
 
 #ifndef SAVE_ON_FLASH
@@ -137,6 +141,11 @@ The `process.env.SOFTDEVICE` code is likely one of:
 **Note:** `process.env` is not writeable - so as not to waste RAM, the contents
 are generated on demand. If you need to be able to change them, use `process.env=process.env;`
 first to ensure the values stay allocated.
+
+```
+process.env.VERSION // e.g. returns "2v29"
+process.env.BOARD // e.g. returns "PUCKJS"
+```
 */
 JsVar *jswrap_process_env() {
   JsVar *obj = jsvNewObject();
@@ -227,6 +236,12 @@ Memory units are specified in 'blocks', which are around 16 bytes each
 https://www.espruino.com/Performance for more information.
 
 **Note:** To find free areas of flash memory, see `require('Flash').getFree()`
+
+```
+var m = process.memory();
+print("Using "+m.usage+" of "+m.total+" vars");
+// prints "Using 134 of 4096 vars" (for example)
+```
  */
 JsVar *jswrap_process_memory(JsVar *gc) {
   JsSysTime time1, time2;

@@ -75,6 +75,11 @@ characters. However in 2v04 and earlier the max length is 8.
 Erase the flash storage area. This will remove all files created with
 `require("Storage").write(...)` as well as any code saved with `save()` or
 `E.setBootCode()`.
+
+```
+require("Storage").eraseAll(); // delete ALL files
+require("Storage").list() // returns []
+```
  */
 void jswrap_storage_eraseAll() {
   jsfEraseAll();
@@ -95,6 +100,13 @@ Erase a single file from the flash storage area.
 **Note:** This function should be used with normal files, and not `StorageFile`s
 created with `require("Storage").open(filename, ...)`. To erase those, use
 `require("Storage").open(..., "r").erase()`.
+
+```
+var s = require("Storage");
+s.write("test.txt", "Hello");
+s.erase("test.txt");
+s.read("test.txt") // returns undefined
+```
  */
 void jswrap_storage_erase(JsVar *name) {
   jsfEraseFile(jsfNameFromVar(name));
@@ -127,6 +139,14 @@ will keep their code stored in flash memory.
 
 **Note:** This function should be used with normal files, and not `StorageFile`s
 created with `require("Storage").open(filename, ...)`
+
+```
+var s = require("Storage");
+s.write("test.txt", "Hello World");
+s.read("test.txt") // returns "Hello World"
+s.read("test.txt", 6, 5) // returns "World"
+s.read("missing.txt") // returns undefined
+```
 */
 JsVar *jswrap_storage_read(JsVar *name, int offset, int length) {
   return jsfReadFile(jsfNameFromVar(name), offset, length);
@@ -156,6 +176,13 @@ an exception if the data in the file is not valid JSON.
 
 **Note:** This function should be used with normal files, and not `StorageFile`s
 created with `require("Storage").open(filename, ...)`
+
+```
+var s = require("Storage");
+s.writeJSON("settings.json", {brightness:5, alarms:[7,8]});
+s.readJSON("settings.json").alarms // returns [7,8]
+s.readJSON("missing.json", true) // returns undefined
+```
 */
 JsVar *jswrap_storage_readJSON(JsVar *name, bool noExceptions) {
   JsVar *v = jsfReadFile(jsfNameFromVar(name),0,0);
@@ -189,6 +216,14 @@ This can be used:
 
 **Note:** This function should be used with normal files, and not `StorageFile`s
 created with `require("Storage").open(filename, ...)`
+
+```
+var s = require("Storage");
+s.write("data.bin", new Uint8Array([1,2,3,4]));
+var a = new Uint8Array(s.readArrayBuffer("data.bin"));
+a[2] // returns 3
+new DataView(s.readArrayBuffer("data.bin")).getUint16(0) // returns 0x0102
+```
 */
 JsVar *jswrap_storage_readArrayBuffer(JsVar *name) {
   JsVar *v = jsfReadFile(jsfNameFromVar(name),0,0);
@@ -295,6 +330,13 @@ skipping quotes on fields. This saves space and is faster, but also means that i
 string but contained characters in the UTF8 codepoint range, when saved it won't end up getting reloaded as a UTF8 string.
 It does mean that you cannot parse the file with just `JSON.parse` as it's no longer standard JSON but is JS,
 so you must use `Storage.readJSON`
+
+```
+var s = require("Storage");
+s.writeJSON("settings.json", {brightness:5, name:"Bob"});
+s.read("settings.json") // returns '{brightness:5,name:"Bob"}' (compact, not strict JSON)
+s.readJSON("settings.json").name // returns "Bob"
+```
 */
 bool jswrap_storage_writeJSON(JsVar *name, JsVar *data) {
   JsVar *d = jsvNewFromEmptyString();
@@ -411,6 +453,13 @@ that memory (e.g. functions that have their code stored in flash) then they may
 become garbled when compaction happens. To avoid this, call `eraseFiles` before
 uploading data that you intend to reference to ensure that uploaded files are
 right at the start of flash and cannot be compacted further.
+
+```
+var s = require("Storage");
+s.getStats().trashBytes // e.g. returns 1024 - space used by deleted files
+s.compact();
+s.getStats().trashBytes // returns 0
+```
  */
 void jswrap_storage_compact(bool showMessage) {
   jsfCompact(showMessage);
@@ -425,6 +474,10 @@ void jswrap_storage_compact(bool showMessage) {
 }
 This writes information about all blocks in flash memory to the console - and is
 only useful for debugging flash storage.
+
+```
+require("Storage").debug(); // print details of every block in Storage
+```
  */
 void jswrap_storage_debug() {
   jsfDebugFiles();
@@ -446,6 +499,10 @@ may be more bytes available, but this represents the maximum size of file that
 can be written.
 
 **NOTE:** `checkInternalFlash` is only useful on DICKENS devices - other devices don't use two different flash banks
+
+```
+require("Storage").getFree() // e.g. returns 3963904
+```
  */
 int jswrap_storage_getFree(bool checkInternalFlash) {
   uint32_t addr = 0;
@@ -522,6 +579,11 @@ JsVar *jswrap_storage_getStats(JsVar *checkInternalFlash) {
 }
 Writes a lookup table for files into Bangle.js's storage. This allows any file
 stored up to that point to be accessed quickly.
+
+```
+// Bangle.js: speed up access to all the files currently in Storage
+require("Storage").optimise();
+```
  */
 void jswrap_storage_optimise() {
 #ifdef ESPR_STORAGE_FILENAME_TABLE
@@ -550,6 +612,17 @@ Please see `StorageFile` for more information (and examples).
 
 **Note:** These files write through immediately - they do not need closing.
 
+```
+var f = require("Storage").open("log.csv", "a"); // append
+f.write(getTime()+","+E.getTemperature()+"\n");
+// later...
+var f = require("Storage").open("log.csv", "r");
+var l = f.readLine();
+while (l!==undefined) {
+  print(l);
+  l = f.readLine();
+}
+```
 */
 JsVar *jswrap_storage_open(JsVar *name, JsVar *modeVar) {
   char mode = 0;
@@ -779,6 +852,15 @@ bytes.
 
 If the end of the file is reached, the String may be smaller than the amount of
 bytes requested, or if the file is already at the end, `undefined` is returned.
+
+```
+var f = require("Storage").open("log.txt", "w");
+f.write("Hello World");
+f = require("Storage").open("log.txt", "r");
+f.read(5) // returns "Hello"
+f.read(100) // returns " World"
+f.read(5) // returns undefined
+```
 */
 JsVar *jswrap_storagefile_read(JsVar *f, int len) {
   if (len<0) len=0;
@@ -794,6 +876,15 @@ JsVar *jswrap_storagefile_read(JsVar *f, int len) {
   "return_object" : "String"
 }
 Read a line of data from the file (up to and including `"\n"`)
+
+```
+var f = require("Storage").open("log.txt", "w");
+f.write("Line 1\nLine 2\n");
+f = require("Storage").open("log.txt", "r");
+f.readLine() // returns "Line 1\n"
+f.readLine() // returns "Line 2\n"
+f.readLine() // returns undefined
+```
 */
 JsVar *jswrap_storagefile_readLine(JsVar *f) {
   return jswrap_storagefile_read_internal(f,-1);
@@ -810,6 +901,13 @@ Return the length of the current file.
 
 This requires Espruino to read the file from scratch, which is not a fast
 operation.
+
+```
+var f = require("Storage").open("log.txt", "w");
+f.write("Hello\n");
+f.write("World\n");
+f.getLength() // returns 12
+```
 */
 int jswrap_storagefile_getLength(JsVar *f) {
   // Get name and position of name digit
@@ -875,6 +973,12 @@ int jswrap_storagefile_getLength(JsVar *f) {
 }
 Append the given data to a file. You should not attempt to append `"\xFF"`
 (character code 255).
+
+```
+var f = require("Storage").open("log.txt", "a");
+f.write("Line 1\n");
+f.write(getTime()+"\n");
+```
 */
 void jswrap_storagefile_write(JsVar *f, JsVar *_data) {
   char mode = (char)jsvObjectGetIntegerChild(f,"mode");
@@ -971,6 +1075,12 @@ Erase this `StorageFile` - after being called this file can no longer be written
 
 **Note:** You shouldn't call `require("Storage").erase(...)` on a `StorageFile`, but should
 instead open the StorageFile and call `.erase` on the returned file: `require("Storage").open(..., "r").erase()`
+
+```
+require("Storage").open("log.txt", "w").write("Hello");
+require("Storage").open("log.txt", "r").erase();
+require("Storage").list(/^log/) // returns []
+```
 */
 void jswrap_storagefile_erase(JsVar *f) {
   JsfFileName fname = jsfNameFromVarAndUnLock(jsvObjectGetChildIfExists(f,"name"));
@@ -1004,4 +1114,10 @@ void jswrap_storagefile_erase(JsVar *f) {
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this file to a stream (an object with a 'write' method)
+
+```
+require("Storage").open("log.txt","w").write("Hello World\n");
+var f = require("Storage").open("log.txt","r");
+f.pipe(Bluetooth, {complete: function() { print("Done"); }});
+```
 */

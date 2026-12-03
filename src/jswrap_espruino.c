@@ -37,6 +37,11 @@ The filename of the JavaScript that is currently executing.
 If `load` has been called with a filename (eg `load("myfile.js")`) then
 `__FILE__` is set to that filename. Otherwise (eg `load()`) or immediately
 after booting, `__FILE__` is not set.
+
+```
+// in a file loaded with load("myapp.js")
+print("Running", __FILE__); // prints "Running myapp.js"
+```
 *//*Documentation only*/
 
 /*JSON{
@@ -105,6 +110,12 @@ has a full description of each type of error.
 This event will only be emitted when error flag is set. If the error flag was
 already set nothing will be emitted. To clear error flags so that you do get a
 callback each time a flag is set, call `E.getErrorFlags()`.
+
+```
+E.on("errorFlag", function(flags) {
+  print("Espruino error:", flags); // eg. [ "FIFO_FULL" ]
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -215,6 +226,10 @@ devices. If so it'll return NaN.
  to chip. It measures the **die temperature**, so when connected to USB it could
  be reading 10 over degrees C above ambient temperature. When running from
  battery with `setDeepSleep(true)` it is much more accurate though.
+
+```
+print("Temperature is", E.getTemperature().toFixed(1), "C");
+```
 */
 JsVarFloat jswrap_espruino_getTemperature(bool internal) {
 #ifdef PUCKJS
@@ -242,6 +257,10 @@ times and average the results.
 
 While this is implemented on Espruino boards, it may not be implemented on other
 devices. If so it'll return NaN.
+
+```
+var voltage = analogRead(A5) * E.getAnalogVRef(); // the voltage on A5
+```
  */
 
 /*JSON{
@@ -258,6 +277,10 @@ Return the voltage on VDDH input
 voltage reference with the ADC. It will be slightly noisy, so if you need this
 for accurate measurements we'd recommend that you call this function several
 times and average the results.
+
+```
+print("VDDH is", E.getVDDH().toFixed(2), "v");
+```
  */
 
 
@@ -319,6 +342,12 @@ The argument types in `sig` are:
 * `float` - 32 bit floating point (2v21 and later)
 * `Pin` - Espruino 'pin' value (8 bit integer)
 * `JsVar` - Pointer to an Espruino JsVar structure
+
+```
+// Create a function from machine code that returns 254 (thumb code, so add 1 to the address)
+var getConst = E.nativeCall(1, "int()", "\xFE\x20\x70\x47");
+getConst() // returns 254
+```
 */
 JsVar *jswrap_espruino_nativeCall(JsVarInt addr, JsVar *signature, JsVar *data) {
   unsigned int argTypes = 0;
@@ -383,6 +412,12 @@ JsVar *jswrap_espruino_nativeCall(JsVarInt addr, JsVar *signature, JsVar *data) 
   "return" : ["float","The value of x, clipped so as not to be below min or above max."]
 }
 Clip a number to be between min and max (inclusive)
+
+```
+E.clip(5, 0, 3) // returns 3
+E.clip(-1, 0, 3) // returns 0
+E.clip(1.5, 0, 3) // returns 1.5
+```
  */
 JsVarFloat jswrap_espruino_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   if (x<min) x=min;
@@ -404,6 +439,12 @@ JsVarFloat jswrap_espruino_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   "typescript" : "sum(arr: string | number[] | ArrayBuffer): number;"
 }
 Sum the contents of the given Array, String or ArrayBuffer and return the result
+
+```
+E.sum([1,2,3]) // returns 6
+E.sum(new Uint8Array([10,20,30])) // returns 60
+E.sum("AB") // returns 131 (65+66)
+```
  */
 JsVarFloat jswrap_espruino_sum(JsVar *arr) {
   if (!(jsvIsString(arr) || jsvIsArray(arr) || jsvIsArrayBuffer(arr))) {
@@ -479,6 +520,13 @@ JsVarFloat jswrap_espruino_variance(JsVar *arr, JsVarFloat mean) {
 }
 Convolve arr1 with arr2. This is equivalent to `v=0;for (i in arr1) v+=arr1[i] *
 arr2[(i+offset) % arr2.length]`
+
+```
+var a = new Int8Array([1,2,3,4]);
+var b = new Int8Array([1,1,0,0]);
+E.convolve(a, b, 0) // returns 3  (1*1 + 2*1)
+E.convolve(a, b, 1) // returns 5  (2*1 + 3*1)
+```
  */
 JsVarFloat jswrap_espruino_convolve(JsVar *arr1, JsVar *arr2, int offset) {
   if (!(jsvIsIterable(arr1)) ||
@@ -626,6 +674,16 @@ maximum size of FFT possible to around 1024 items on most platforms.
 **Note:** on the Original Espruino board, FFTs are performed in 64bit arithmetic
 as there isn't space to include the 32 bit maths routines (2x more RAM is
 required).
+
+```
+// 8 samples of a square wave with period 2
+var re = new Float32Array([1,0,1,0,1,0,1,0]);
+var im = new Float32Array(8);
+E.FFT(re, im);
+// re is now [0.5,0,0,0,0.5,0,0,0] - DC and the 4th bin
+re[0] // returns 0.5
+re[4] // returns 0.5
+```
  */
 void _jswrap_espruino_FFT_getData(FFTDATATYPE *dst, JsVar *src, size_t length) {
   JsvIterator it;
@@ -762,6 +820,13 @@ Kicks a Watchdog timer set up with `E.enableWatchdog(..., false)`. See
 
 **NOTE:** This is only implemented on STM32 and nRF5x devices (all official
 Espruino boards).
+
+```
+E.enableWatchdog(10, false); // 10 second watchdog that must be kicked manually
+setInterval(function() {
+  if (everythingOk) E.kickWatchdog();
+}, 2000);
+```
  */
 void jswrap_espruino_kickWatchdog() {
   jshKickWatchDog();
@@ -780,6 +845,13 @@ void jswrap_espruino_kickWatchdog() {
   ]
 }
 Called when a bit rises or falls above a set level. See `E.setComparator` for setup.
+
+```
+E.setComparator(D31, 8/16); // compare with VDD/2
+E.on("comparator", function(dir) {
+  print(dir); // 1 for up, or -1 for down
+});
+```
 */
 /*JSON{
   "type" : "EV_CUSTOM",
@@ -884,6 +956,10 @@ it needed.
 
 `'UART_OVERFLOW'` : A UART received data but it was not read in time and was
 lost
+
+```
+E.getErrorFlags() // returns [] if there have been no errors
+```
  */
 JsVar *jswrap_espruino_getErrorFlags() {
   JsErrorFlags flags = jsErrorFlags;
@@ -923,6 +999,11 @@ code.
   file called `ERROR` in Storage (the file is not updated)
 * `onErrorFlash` - (2v27+) when an uncaught error occurs, flash the red LED
   for 200ms (only on devices with a physical LED)
+
+```
+E.getFlags() // e.g. returns {deepSleep:0, pretokenise:0, ...}
+E.getFlags().pretokenise // returns 0
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -939,6 +1020,11 @@ JavaScript code.
 
 Run `E.getFlags()` and check its description for a list of available flags and
 their values.
+
+```
+E.setFlags({pretokenise:1}); // minify code as it is uploaded, saving RAM
+E.getFlags().pretokenise // returns 1
+```
 */
 
 // TODO Improve TypeScript declaration
@@ -1001,6 +1087,11 @@ copy - so it is very fast and memory efficient.
 
 Note that this is an ArrayBuffer, not a Uint8Array. To get one of those, do:
 `new Uint8Array(E.toArrayBuffer('....'))`.
+
+```
+var b = E.toArrayBuffer("Hello");
+new Uint8Array(b) // returns new Uint8Array([72,101,108,108,111])
+```
  */
 JsVar *jswrap_espruino_toArrayBuffer(JsVar *str) {
   if (!jsvIsString(str)) return 0;
@@ -1120,6 +1211,10 @@ Returns a Flat `String` representing the data in the arguments, or `undefined` i
 
 This provides the same behaviour that `E.toString` had in Espruino before 2v18 - see `E.toString` for
 more information.
+
+```
+E.toFlatString("Hi", [33,33], {data:"x", count:2}) // returns "Hi!!xx"
+```
  */
 JsVar *jswrap_espruino_toFlatString(JsVar *args) {
   return jswrap_espruino_toStringX(args, true);
@@ -1319,6 +1414,12 @@ security implications if you don't trust the source of the string).
 
 On the desktop [JSON5 parsers](https://github.com/json5/json5) will parse the
 strings produced by `E.toJS` without trouble.
+
+```
+E.toJS({a:1, b:"Hi", c:[1,2]}) // returns '{a:1,b:"Hi",c:[1,2]}'
+JSON.stringify({a:1, b:"Hi", c:[1,2]}) // returns '{"a":1,"b":"Hi","c":[1,2]}'
+E.toJS({f:function(a) { return a+1; }}) // returns '{f:function (a) {return a+1;}}'
+```
  */
 JsVar *jswrap_espruino_toJS(JsVar *v) {
   JSONFlags flags = JSON_DROP_QUOTES|JSON_NO_UNDEFINED|JSON_ARRAYBUFFER_AS_ARRAY|JSON_ALLOW_TOJSON;
@@ -1385,6 +1486,11 @@ something that you want to program, but you want some code that is always built 
 To remove boot code that has been saved previously, use `E.setBootCode("")`
 
 **Note:** this removes any code that was previously saved with `save()`
+
+```
+E.setBootCode('print("Hello World")'); // runs at startup (after a reset)
+require("Storage").read(".bootcde") // returns 'print("Hello World")'
+```
 */
 void jswrap_espruino_setBootCode(JsVar *code, bool alwaysExec) {
   if (jsvIsString(code)) code = jsvLockAgain(code);
@@ -1546,6 +1652,10 @@ void jswrap_espruino_setConsole(JsVar *deviceVar, JsVar *options) {
   "typescript" : "getConsole(): string | null"
 }
 Returns the current console device - see `E.setConsole` for more information.
+
+```
+E.getConsole() // e.g. returns "USB" or "Bluetooth"
+```
 */
 JsVar *jswrap_espruino_getConsole() {
   IOEventFlags dev = jsiGetConsoleDevice();
@@ -1571,6 +1681,11 @@ For example, `E.reverseByte(0b10010000) == 0b00001001`.
 
 Note that you can reverse all the bytes in an array with: `arr =
 arr.map(E.reverseByte)`
+
+```
+E.reverseByte(1) // returns 128
+E.reverseByte(0b11110000) // returns 0b00001111
+```
  */
 int jswrap_espruino_reverseByte(int v) {
   unsigned int b = v&0xFF;
@@ -1629,6 +1744,11 @@ so as to avoid outputting blank lines if memory isn't full.
 * `#` is a normal variable
 * `L` is a locked variable (address used, cannot be moved)
 * `=` represents data in a Flat String (must be contiguous)
+
+```
+E.defrag(); // optionally, try to reduce fragmentation first
+E.dumpFragmentation(); // print a map of memory use
+```
  */
 void jswrap_e_dumpFragmentation() {
   // find last allocated
@@ -1671,6 +1791,10 @@ void jswrap_e_dumpFragmentation() {
 }
 Dumps a comma-separated list of all allocated variables along with the variables
 they link to. Can be used to visualise where memory is used.
+
+```
+E.dumpVariables(); // print all allocated variables in CSV form
+```
  */
 void jswrap_e_dumpVariables() {
   jsiConsolePrintf("ref,size,flags,name,links...\n");
@@ -1740,6 +1864,11 @@ find that chunk.
 
 See `E.dumpFragmentation()` to show a map of the arrangement of variables
 within memory.
+
+```
+var before = process.memory();
+E.defrag();
+```
 */
 
 /*TYPESCRIPT
@@ -1774,17 +1903,17 @@ property names (including internal Espruino names) and their sizes is returned.
 If `depth>1` there is also a `more` field that inspects the objects' children's
 children.
 
-For instance `E.getSizeOf(function(a,b) { })` returns `5`.
+For instance `E.getSizeOf(function(a,b) { return a+b; })` returns `5`.
 
-But `E.getSizeOf(function(a,b) { }, 1)` returns:
+But `E.getSizeOf(function(a,b) { return a+b; }, 1)` returns:
 
 ```
  [
   {
-    "name": "a",
+    "name": "\xFFa",
     "size": 1 },
   {
-    "name": "b",
+    "name": "\xFFb",
     "size": 1 },
   {
     "name": "\xFFcod",
@@ -1844,6 +1973,13 @@ This functions exists to allow embedded targets to set up peripherals such as
 DMA so that they write directly to JS variables.
 
 See https://www.espruino.com/Internals for more information
+
+```
+var data = new Uint8Array(100);
+var addr = E.getAddressOf(data, true); // the address of the data itself
+if (!addr) throw new Error("Not a Flat String");
+// addr can now be used with peek/poke, DMA, or compiled code
+```
  */
 JsVarInt jswrap_espruino_getAddressOf(JsVar *v, bool flatAddress) {
   if (flatAddress) {
@@ -1888,7 +2024,7 @@ var b = new Uint8Array(8);
 E.mapInPlace(a, b, undefined); // straight through
 // b = [0x12,0x34,0x56,0x78,0,0,0,0]
 E.mapInPlace(a, b, (value,index)=>index); // write the index in the first 4 (because a.length==4)
-// b = [0,1,2,3,4,0,0,0]
+// b = [0,1,2,3,0,0,0,0]
 E.mapInPlace(a, b, undefined, 4); // 4 bits from 8 bit input -> 2x as many outputs, msb-first
 // b = [1, 2, 3, 4, 5, 6, 7, 8]
  E.mapInPlace(a, b, undefined, -4); // 4 bits from 8 bit input -> 2x as many outputs, lsb-first
@@ -1990,6 +2126,13 @@ void jswrap_espruino_mapInPlace(JsVar *from, JsVar *to, JsVar *map, JsVarInt bit
   ]
 }
 Search in an Object, Array, or Function
+
+```
+var o = {Hello:1, World:2};
+E.lookupNoCase(o, "hello") // returns 1
+E.lookupNoCase(o, "WORLD") // returns 2
+E.lookupNoCase(o, "foo") // returns undefined
+```
  */
 JsVar *jswrap_espruino_lookupNoCase(JsVar *haystack, JsVar *needle, bool returnKey) {
   if (!jsvHasChildren(haystack)) return 0;
@@ -2016,6 +2159,10 @@ JsVar *jswrap_espruino_lookupNoCase(JsVar *haystack, JsVar *needle, bool returnK
 }
 Get the current interpreter state in a text form such that it can be copied to a
 new device
+
+```
+var code = E.dumpStr(); // the same as dump(), but as a String
+```
  */
 JsVar *jswrap_e_dumpStr() {
   JsVar *result = jsvNewFromEmptyString();
@@ -2038,6 +2185,13 @@ JsVar *jswrap_e_dumpStr() {
   ]
 }
 Set the seed for the random number generator used by `Math.random()`.
+
+```
+E.srand(1234);
+var a = Math.random();
+E.srand(1234);
+Math.random()==a // returns true
+```
  */
 
 /*JSON{
@@ -2051,6 +2205,10 @@ Set the seed for the random number generator used by `Math.random()`.
 Unlike 'Math.random()' which uses a pseudo-random number generator, this method
 reads from the internal voltage reference several times, XOR-ing and rotating to
 try and make a relatively random value from the noise in the signal.
+
+```
+var r = E.hwRand() & 0xFF; // random number between 0 and 255
+```
  */
 
 /*JSON{
@@ -2066,6 +2224,11 @@ try and make a relatively random value from the noise in the signal.
 }
 Perform a standard 32 bit CRC (Cyclic redundancy check) on the supplied data
 (one byte at a time) and return the result as an unsigned integer.
+
+```
+E.CRC32("Hello") // returns 4157704578
+E.CRC32([1,2,3]).toString(16) // returns "55bc801d"
+```
  */
 JsVar *jswrap_espruino_CRC32(JsVar *data) {
   if (!jsvIsIterable(data)) return 0; // fix assert(0) if called with nothing in debug build
@@ -2107,11 +2270,17 @@ integer if `asArray==false` or an array if `asArray==true`).
 
 This replaces `Graphics.setColorHSB` and `Graphics.setBgColorHSB`. On devices
 with 24 bit colour it can be used as: `Graphics.setColor(E.HSBtoRGB(h, s, b))`,
-or on devices with 26 bit colour use `Graphics.setColor(E.HSBtoRGB(h, s, b, 16))`
+or on devices with 16 bit colour use `Graphics.setColor(E.HSBtoRGB(h, s, b, 16))`
 
 You can quickly set RGB items in an Array or Typed Array using
 `array.set(E.HSBtoRGB(h, s, b, true), offset)`, which can be useful with arrays
 used with `require("neopixel").write`.
+
+```
+E.HSBtoRGB(0, 1, 1).toString(16) // returns "ff" (red, as 0xBBGGRR)
+E.HSBtoRGB(1/3, 1, 1, true) // returns [0,255,0] (green)
+E.HSBtoRGB(0, 1, 1, 16).toString(16) // returns "f800" (red, as RGB565)
+```
  */
 int jswrap_espruino_HSBtoRGB_int(JsVarFloat hue, JsVarFloat sat, JsVarFloat bri) {
   int   r, g, b, hi, bi, x, y, z;
@@ -2191,6 +2360,12 @@ could conceivably try every password in a dictionary.
 execute arbitrary JavaScript code on the device (e.g., you use `eval` on input
 from unknown sources) or read the device's firmware then they may be able to
 obtain it.
+
+```
+E.setPassword("secret");
+E.lockConsole(); // lock the console now
+// to remove the password later, call E.setPassword() with no arguments
+```
  */
 void jswrap_espruino_setPassword(JsVar *pwd) {
 #ifndef ESPR_NO_PASSWORD
@@ -2209,6 +2384,11 @@ void jswrap_espruino_setPassword(JsVar *pwd) {
 }
 If a password has been set with `E.setPassword()`, this will lock the console so
 the password needs to be entered to unlock it.
+
+```
+E.setPassword("secret");
+E.lockConsole(); // the password must now be entered before the console can be used
+```
 */
 void jswrap_espruino_lockConsole() {
 #ifndef ESPR_NO_PASSWORD
@@ -2238,6 +2418,14 @@ Time can be set with `setTime`.
 calling `E.setTimeZone()` will remove them and move back to using a static
 timezone that doesn't change based on the time of year.
 
+```
+var d = new Date("2025-01-15T13:45:30Z");
+E.setTimeZone(1);
+d.getHours() // returns 14
+d.toString() // returns "Wed Jan 15 2025 14:45:30 GMT+0100"
+E.setTimeZone(-5);
+d.getHours() // returns 8
+```
 */
 void jswrap_espruino_setTimeZone(JsVarFloat zone) {
 #ifndef ESPR_NO_DAYLIGHT_SAVING
@@ -2394,6 +2582,14 @@ code and an `E.nativeCall` call.
 
 See [the documentation on the Assembler](https://www.espruino.com/Assembler) for
 more information.
+
+```
+var getConst = E.asm("int()", `
+  mov r0, #254
+  bx lr
+`);
+getConst() // returns 254
+```
 */
 void jswrap_espruino_asm(JsVar *callspec, JsVar *args) {
   NOT_USED(callspec);
@@ -2420,6 +2616,17 @@ to be compiled, and is replaced with machine code and an `E.nativeCall` call.
 
 See [the documentation on Inline C](https://www.espruino.com/InlineC) for more
 information and examples.
+
+```
+var c = E.compiledC(`
+// int fibo(int)
+int fibo(int n) {
+  if (n <= 1) return n;
+  return fibo(n-1) + fibo(n-2);
+}
+`);
+c.fibo(10) // returns 55
+```
 */
 void jswrap_espruino_compiledC(JsVar *code) {
   NOT_USED(code);
@@ -2437,6 +2644,10 @@ reset pin had been toggled.
 
 **Note:** This is different to `reset()`, which performs a software reset of
 Espruino (resetting the interpreter and pin states, but not all the hardware)
+
+```
+E.reboot(); // hard reboot, as if the reset button had been pressed
+```
 */
 void jswrap_espruino_reboot() {
 #ifndef EMULATED
@@ -2568,6 +2779,10 @@ percentage as an integer between 0 and 100.
 **Note:** this is an estimation only, based on battery voltage. The temperature
 of the battery (as well as the load being drawn from it at the time
 `E.getBattery` is called) will affect the readings.
+
+```
+print("Battery is at", E.getBattery(), "%");
+```
 */
 JsVarInt jswrap_espruino_getBattery() {
 #if defined(CUSTOM_GETBATTERY)
@@ -2656,6 +2871,11 @@ the high speed oscillator (usually +/- 20 ppm) and a suggested value to be fed
 into `E.setRTCPrescaler(...)` is returned.
 
 See `E.setRTCPrescaler` for more information.
+
+```
+// calibrate the RTC against the high speed oscillator
+E.setRTCPrescaler(E.getRTCPrescaler(true));
+```
  */
 int jswrap_espruino_getRTCPrescaler(bool calibrate) {
 #ifdef STM32
@@ -2813,12 +3033,16 @@ For instance:
 
 ```
 let unicodeRemap = {
-  0x20ac:"\u0080", // Euro symbol
-  0x2026:"\u0085", // Ellipsis
+  0x20ac:"\x80", // Euro symbol
+  0x2026:"\x85", // Ellipsis
 };
-E.decodeUTF8("UTF-8 Euro: \u00e2\u0082\u00ac", unicodeRemap, '[?]') == "UTF-8 Euro: \u0080"
+E.decodeUTF8("UTF-8 Euro: \xe2\x82\xac", unicodeRemap, '[?]') == "UTF-8 Euro: \u0080"
 ```
 
+**Note:** On builds with unicode support,  `"\u0080"` is stored as a UTF8 string containing `"\xC2\x80"`,
+even if Espruino renders it as `"\u0080"`. Without Unicode support, only the bottom 8 bits of `"\u0080"`
+are stored and it becomes a normal string `"\x80"`. To ensure your string is stored and manipulated
+as an 8 bit String regardless of your Espruino build, escape 8 bit characters with `"\x.."` not `"\u00.."`.
  */
 JsVar *jswrap_espruino_decodeUTF8(JsVar *str, JsVar *lookup, JsVar *replaceFn) {
   if (!jsvIsString(str)) {

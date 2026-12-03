@@ -182,6 +182,14 @@ An instantiation of an Ethernet network adaptor
   "return" : ["JsVar",""]
 }
 Get the current IP address, subnet, gateway and mac address.
+
+```
+SPI1.setup({ mosi:D11, miso:D12, sck:D13 });
+var eth = require("WIZnet").connect(SPI1, D10);
+eth.setIP({mac:"00:08:dc:ab:cd:ef"}); // set the MAC address
+eth.setIP(); // get an IP address with DHCP
+print("IP address is", eth.getIP().ip);
+```
 */
 JsVar *jswrap_ethernet_getIP(JsVar *wlanObj, JsVar *callback) {
   NOT_USED(wlanObj);
@@ -250,6 +258,16 @@ specified)
 
 If 'mac' is specified as an option, it must be a string of the form
 `"00:01:02:03:04:05"` The default mac is 00:08:DC:01:02:03.
+
+```
+SPI1.setup({ mosi:D11, miso:D12, sck:D13 });
+var eth = require("WIZnet").connect(SPI1, D10);
+eth.setIP({mac:"00:08:dc:ab:cd:ef"}); // set the MAC address
+eth.setIP(); // get an IP address with DHCP
+print("IP address is", eth.getIP().ip);
+// or set a static IP address
+eth.setIP({ip:"192.168.1.100", subnet:"255.255.255.0", gateway:"192.168.1.1", dns:"192.168.1.1"});
+```
 */
 bool jswrap_ethernet_setIP(JsVar *wlanObj, JsVar *options, JsVar *callback) {
   NOT_USED(wlanObj);
@@ -337,6 +355,12 @@ bool jswrap_ethernet_setIP(JsVar *wlanObj, JsVar *options, JsVar *callback) {
 Set hostname used during the DHCP request. Minimum 8 and maximum 12 characters,
 best set before calling `eth.setIP()`. Default is WIZnet010203, 010203 is the
 default nic as part of the mac.
+
+```
+var eth = require("WIZnet").connect(SPI1, D10);
+eth.setHostname("espruino1"); // 8-12 characters, before calling setIP
+eth.setIP();
+```
 */
 bool jswrap_ethernet_setHostname(JsVar *wlanObj, JsVar *jsHostname, JsVar *callback){
   NOT_USED(wlanObj);
@@ -374,6 +398,10 @@ bool jswrap_ethernet_setHostname(JsVar *wlanObj, JsVar *jsHostname, JsVar *callb
   "return" : ["JsVar" ]
 }
 Returns the hostname
+
+```
+eth.getHostname() // e.g. returns "WIZnet010203"
+```
 */
 JsVar * jswrap_ethernet_getHostname(JsVar *wlanObj, JsVar *callback) {
   NOT_USED(wlanObj);
@@ -404,6 +432,9 @@ JsVar * jswrap_ethernet_getHostname(JsVar *wlanObj, JsVar *callback) {
 }
 Get the current status of the ethernet device
 
+```
+print(eth.getStatus());
+```
 */
 JsVar * jswrap_ethernet_getStatus( JsVar *wlanObj, JsVar *callback) {
   NOT_USED(wlanObj);

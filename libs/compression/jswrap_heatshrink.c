@@ -70,6 +70,12 @@ No type information is stored, and the `data` argument is treated as an array of
 decompressing any compressed data will always be an `ArrayBuffer`.
 
 If you'd like a way to perform compression/decompression on desktop, check out https://github.com/espruino/EspruinoWebTools#heatshrinkjs
+
+```
+var c = require("heatshrink").compress("Hello Hello Hello Hello Hello");
+// c = new Uint8Array([164, 89, 109, 150, 203, 124, 128, 10, 176]).buffer
+c.byteLength // returns 9 - from 29 bytes
+```
 */
 JsVar *jswrap_heatshrink_compress(JsVar *data) {
   if (!jsvIsIterable(data)) {
@@ -118,6 +124,12 @@ Decompress the heatshrink-encoded data supplied as input, and return it as an `A
 To get the result as a String, wrap `require("heatshrink").decompress` in `E.toString`: `E.toString(require("heatshrink").decompress(...))`
 
 If you'd like a way to perform compression/decompression on desktop, check out https://github.com/espruino/EspruinoWebTools#heatshrinkjs
+
+```
+var c = require("heatshrink").compress("Hello Hello Hello Hello Hello");
+// c = new Uint8Array([164, 89, 109, 150, 203, 124, 128, 10, 176]).buffer
+E.toString(require("heatshrink").decompress(c)) // returns "Hello Hello Hello Hello Hello"
+```
 */
 JsVar *jswrap_heatshrink_decompress(JsVar *data) {
   if (!jsvIsIterable(data)) {

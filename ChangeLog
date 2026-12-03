@@ -67,6 +67,14 @@
             Don't wait for space in the output buffer when printing from an IRQ (2v28 regression, reset Bangle.js 2 during AGPS upload)
             Store all built-in function names in one big string, and have all symbol tables reference that one String. Saves ~500b flash
             Graphics: fix divide errors on corrupt fonts/images, and issue with inbuild palette on some images. Found by @OvOhao (fix #2801, fix #2802, fix #2803)
+            Fixed Math.wrap for negative numbers
+            Ensure HTTP server returns correct error messages for basic error codes (eg 404) 
+            Fix occasional error if `E.defrag()` is called in code caused by not locking while lexing strings
+            Fix 1e21 rendering as 10e+20
+            JSON.stringify(undefined) now returns undefined as per spec
+            Ensure `parseFloat("e")==NaN`
+            Fix `jsvIteratorSetValue` typo that made array writes substantially slower
+            Improve Array.fill speed on typed arrays (by not rewinding after each write)
             Parser: Flatten expression parsing (fewer nested calls per operand), smaller stack frames for binary expressions/factors/objects/FOR loops - 8-47% less stack per nesting level, slightly faster
             Parser: Prefix unary operators no longer recurse for each operator (fix stack overflow crash with very long chains like `- - - - 1`)
             Parser: Faster integer ++/-- (no temporary allocations), fix double block end on FOR loop syntax error, and use-after-free in `for(a in b)` error message

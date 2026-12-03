@@ -85,7 +85,15 @@ A utility function to split a URL into parts
 This is useful in web servers for instance when handling a request.
 
 For instance `url.parse("/a?b=c&d=e",true)` returns
-`{"method":"GET","host":"","path":"/a?b=c&d=e","pathname":"/a","search":"?b=c&d=e","port":80,"query":{"b":"c","d":"e"}}`
+`{"method":"GET","host":"","path":"/a?b=c&d=e","pathname":"/a","search":"?b=c&d=e","port":null,"query":{"b":"c","d":"e"}}`
+
+```
+var u = url.parse("http://www.espruino.com:8080/foo?x=1&y=2", true);
+u.host // returns "www.espruino.com"
+u.port // returns 8080
+u.pathname // returns "/foo"
+u.query // returns {x:"1", y:"2"}
+```
 */
 JsVar *jswrap_url_parse(JsVar *url, bool parseQuery) {
   if (!jsvIsString(url)) return 0;
@@ -251,6 +259,15 @@ An actual socket connection - allowing transmit/receive of TCP data
 The 'data' event is called when data is received. If a handler is defined with
 `X.on('data', function(data) { ... })` then it will be called, otherwise data
 will be stored in an internal buffer, where it can be retrieved with `X.read()`
+
+```
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.on("data", function(data) {
+    print("Received", JSON.stringify(data));
+  });
+  socket.write("Hello");
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -261,6 +278,15 @@ will be stored in an internal buffer, where it can be retrieved with `X.read()`
   ]
 }
 Called when the connection closes.
+
+```
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.on("close", function(hadError) {
+    print("Connection closed", hadError ? "with an error" : "");
+  });
+  socket.write("Hello");
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -290,6 +316,12 @@ event is always followed by a close event. The error codes are:
 * -13: SSL handshake failed
 * -14: invalid SSL data
 
+```
+var socket = require("net").connect({host:"192.168.1.50", port:1234});
+socket.on("error", function(e) {
+  print("Error:", e.message);
+});
+```
 */
 /*JSON{
   "type" : "method",
@@ -300,6 +332,16 @@ event is always followed by a close event. The error codes are:
 }
 Return how many bytes are available to read. If there is already a listener for
 data, this will always return 0.
+
+```
+// without a 'data' handler, data is buffered
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.write("Hello");
+  setTimeout(function() {
+    print(socket.available(), "bytes:", socket.read());
+  }, 500);
+});
+```
 */
 /*JSON{
   "type" : "method",
@@ -312,6 +354,16 @@ data, this will always return 0.
   "return" : ["JsVar","A string containing the required bytes."]
 }
 Return a string containing characters that have been received
+
+```
+// without a 'data' handler, data is buffered
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.write("Hello");
+  setTimeout(function() {
+    print("Received", socket.read()); // read everything received so far
+  }, 500);
+});
+```
 */
 /*JSON{
   "type" : "method",
@@ -326,6 +378,13 @@ Return a string containing characters that have been received
   "typescript": "pipe(destination: any, options?: PipeOptions): void"
 }
 Pipe this to a stream (an object with a 'write' method)
+
+```
+// send everything received over the network to Serial1
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.pipe(Serial1);
+});
+```
 */
 /*JSON{
   "type" : "event",
@@ -334,6 +393,16 @@ Pipe this to a stream (an object with a 'write' method)
 }
 An event that is fired when the buffer is empty and it can accept more data to
 send.
+
+```
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  var line = 0;
+  socket.on("drain", function() { // called when we can send more data
+    if (line < 100) socket.write("Line "+(line++)+"\n");
+    else socket.end();
+  });
+});
+```
 */
 
 
@@ -358,6 +427,15 @@ Create a Server
 When a request to the server is made, the callback is called. In the callback
 you can use the methods on the connection to send data. You can also add
 `connection.on('data',function() { ... })` to listen for received data
+
+```
+var server = require("net").createServer(function(socket) {
+  socket.on("data", function(data) {
+    socket.end("You said: "+data); // reply, then close the connection
+  });
+});
+server.listen(1234);
+```
 */
 
 JsVar *jswrap_net_createServer(JsVar *callback) {
@@ -386,6 +464,15 @@ JsVar *jswrap_net_createServer(JsVar *callback) {
   "return_object" : "Socket"
 }
 Create a TCP socket connection
+
+```
+require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
+  socket.on("data", function(data) { print("Got", data); });
+  socket.on("close", function() { print("Closed"); });
+  socket.write("Hello");
+});
+// prints "Got You said: Hello" then "Closed" (for the server in `net.createServer`)
+```
 */
 JsVar *jswrap_net_connect(JsVar *options, JsVar *callback, SocketType socketType) {
   bool unlockOptions = false;
@@ -463,6 +550,20 @@ page for more information on how to use it.
   "return_object" : "dgramSocket"
 }
 Create a UDP socket
+
+```
+var dgram = require("dgram");
+// receive messages
+var server = dgram.createSocket("udp4");
+server.on("message", function(msg, info) {
+  print("Got", msg, "from", info.address);
+});
+server.bind(1234);
+// send a message
+var client = dgram.createSocket("udp4");
+client.send("Hello", 1234, "192.168.1.50");
+// prints "Got Hello from 192.168.1.42" on the receiving device
+```
 */
 JsVar *jswrap_dgram_createSocket(JsVar *type, JsVar *callback) {
   NOT_USED(type);
@@ -477,7 +578,7 @@ JsVar *jswrap_dgram_createSocket(JsVar *type, JsVar *callback) {
   "library" : "dgram",
   "class" : "dgramSocket"
 }
-An actual socket connection - allowing transmit/receive of TCP data
+An actual socket connection - allowing transmit/receive of UDP data
 */
 /*JSON{
   "type" : "method",
@@ -490,7 +591,12 @@ An actual socket connection - allowing transmit/receive of TCP data
     ["length","JsVar","Number of bytes in the message [optional]"],
     ["args","JsVarArray","Destination port number, Destination IP address string"]
   ]
-}*/
+}
+```
+var socket = require("dgram").createSocket("udp4");
+socket.send("Hello", 1234, "192.168.1.50"); // message, port, address
+```
+*/
 // There are futher arguments within the 'args' JsVarArray:
 //  ["port","JsVar","Destination port number to send the message to"],
 //  ["address","JsVar","Destination hostname or IP address string"]
@@ -539,6 +645,14 @@ void jswrap_dgram_socket_send(JsVar *parent, JsVar *buffer, JsVar *offset, JsVar
 }
 The 'message' event is called when a datagram message is received. If a handler
 is defined with `X.on('message', function(msg) { ... })` then it will be called
+
+```
+var socket = require("dgram").createSocket("udp4");
+socket.on("message", function(msg, info) {
+  print("Got", JSON.stringify(msg), "from", info.address+":"+info.port);
+});
+socket.bind(1234);
+```
 */
 
 /*JSON{
@@ -552,6 +666,13 @@ is defined with `X.on('message', function(msg) { ... })` then it will be called
   ],
   "return" : ["JsVar","The dgramSocket instance that 'bind' was called on"]
 }
+```
+var socket = require("dgram").createSocket("udp4");
+socket.on("message", function(msg, info) {
+  print("Got", msg);
+});
+socket.bind(1234); // receive messages sent to port 1234
+```
 */
 JsVar *jswrap_dgramSocket_bind(JsVar *parent, unsigned short port, JsVar *callback) {
   parent = jsvLockAgain(parent); // we're returning the parent, so need to re-lock it
@@ -570,6 +691,13 @@ JsVar *jswrap_dgramSocket_bind(JsVar *parent, unsigned short port, JsVar *callba
   "generate" : "jswrap_dgram_close"
 }
 Close the socket
+
+```
+var socket = require("dgram").createSocket("udp4");
+socket.bind(1234);
+// later...
+socket.close();
+```
 */
 void jswrap_dgram_close(JsVar *parent) {
   JsNetwork net;
@@ -589,6 +717,15 @@ void jswrap_dgram_close(JsVar *parent) {
     ["ip","JsVar","A string containing the ip to join with"]
   ]
 }
+```
+var socket = require("dgram").createSocket("udp4");
+socket.on("message", function(msg, info) {
+  print("Got", msg, "from", info.address);
+});
+socket.bind(5353, function() {
+  socket.addMembership("224.0.0.251"); // join the mDNS multicast group
+});
+```
 */
 void jswrap_dgram_addMembership(JsVar *parent, JsVar *group, JsVar *ip) {
   JsNetwork net;
@@ -606,6 +743,13 @@ void jswrap_dgram_addMembership(JsVar *parent, JsVar *group, JsVar *ip) {
   ]
 }
 Called when the connection closes.
+
+```
+var socket = require("dgram").createSocket("udp4");
+socket.on("close", function() { print("Socket closed"); });
+socket.bind(1234);
+socket.close();
+```
 */
 
 
@@ -647,7 +791,7 @@ Options can have `ca`, `key` and `cert` fields, which should be the decoded
 content of the certificate.
 
 ```
-var options = url.parse("localhost:1234");
+var options = url.parse("https://localhost:1234");
 options.key = atob("MIIJKQ ... OZs08C");
 options.cert = atob("MIIFi ... Uf93rN+");
 options.ca = atob("MIIFgDCC ... GosQML4sc=");
@@ -687,6 +831,13 @@ https://engineering.circle.com/https-authorized-certs-with-node-js/
   "return" : ["JsVar","The HTTP server instance that 'listen' was called on"]
 }
 Start listening for new connections on the given port
+
+```
+var server = require("net").createServer(function(socket) {
+  socket.end("Hello!\n");
+});
+server.listen(1234); // listen for connections on port 1234
+```
 */
 
 JsVar *jswrap_net_server_listen(JsVar *parent, int port, SocketType socketType) {
@@ -706,6 +857,15 @@ JsVar *jswrap_net_server_listen(JsVar *parent, int port, SocketType socketType) 
   "generate" : "jswrap_net_server_close"
 }
 Stop listening for new connections
+
+```
+var server = require("net").createServer(function(socket) {
+  socket.end("Hello!\n");
+});
+server.listen(1234);
+// later...
+server.close(); // stop accepting new connections
+```
 */
 
 void jswrap_net_server_close(JsVar *parent) {
@@ -773,6 +933,12 @@ bool jswrap_net_socket_write(JsVar *parent, JsVar *data) {
 Close this socket - optional data to append as an argument.
 
 See `Socket.write` for more information about the data argument
+
+```
+require("net").createServer(function(socket) {
+  socket.end("Goodbye!\n"); // send data, then close the connection
+}).listen(1234);
+```
 */
 void jswrap_net_socket_end(JsVar *parent, JsVar *data) {
   JsNetwork net;

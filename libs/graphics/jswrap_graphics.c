@@ -512,7 +512,8 @@ On instances of graphics that drive a display with an offscreen buffer, calling
 this function will copy the contents of the offscreen buffer to the screen.
 
 Call this when you have drawn something to Graphics and you want it shown on the
-screen.
+screen. Often devices like Bangle.js 2 will flip automatically if the Graphics instance
+has changed next time they are idle, but calling flip will force an update immediately.
 
 If a display does not have an offscreen buffer, it may not have a `g.flip()`
 method.
@@ -525,6 +526,12 @@ On some devices, this command will attempt to only update the areas of the
 screen that have changed in order to increase speed. If you have accessed the
 `Graphics.buffer` directly then you may need to use `Graphics.flip(true)` to
 force a full update of the screen.
+
+```
+g.clear();
+g.drawString("Hello", 10, 10);
+g.flip(); // copy the offscreen buffer to the screen
+```
 */
 /*JSON{
   "type" : "property",
@@ -667,6 +674,13 @@ static bool isValidBPP(int bpp) {
 }
 Create a `Graphics` object that renders to an `ArrayBuffer`. This will have a field
 called `'buffer'` that can get used to get at the buffer itself
+
+```
+var gfx = Graphics.createArrayBuffer(8, 8, 1);
+gfx.drawLine(0, 0, 7, 7);
+gfx.getPixel(3, 3) // returns 1
+new Uint8Array(gfx.buffer)[0] // returns 128 - by default pixels are packed MSB first
+```
 */
 JsVar *jswrap_graphics_createArrayBuffer(int width, int height, int bpp, JsVar *options) {
   if (width<=0 || height<=0 || width>32767 || height>32767) {
@@ -759,6 +773,19 @@ JsVar *jswrap_graphics_createArrayBuffer(int width, int height, int bpp, JsVar *
 }
 Create a `Graphics` object that renders by calling a JavaScript callback function
 to draw pixels
+
+```
+var gfx = Graphics.createCallback(8, 8, 1, function(x, y, col) {
+  print("setPixel", x, y, col);
+});
+gfx.setPixel(2, 3); // prints "setPixel 2 3 1"
+// or, to handle rectangles quickly too:
+var gfx = Graphics.createCallback(8, 8, 1, {
+  setPixel : function(x, y, col) { print("setPixel", x, y, col); },
+  fillRect : function(x1, y1, x2, y2, col) { print("fillRect", x1, y1, x2, y2, col); }
+});
+gfx.fillRect(1, 1, 3, 2); // prints "fillRect 1 1 3 2 1"
+```
 */
 JsVar *jswrap_graphics_createCallback(int width, int height, int bpp, JsVar *callback) {
   if (width<=0 || height<=0 || width>32767 || height>32767) {
@@ -962,6 +989,10 @@ JsVar *jswrap_graphics_createImage(JsVar *data) {
   "return" : ["int","The width of this `Graphics` instance"]
 }
 The width of this `Graphics` instance
+
+```
+Graphics.createArrayBuffer(16, 8, 1).getWidth() // returns 16
+```
 */
 /*JSON{
   "type" : "method",
@@ -971,6 +1002,10 @@ The width of this `Graphics` instance
   "return" : ["int","The height of this `Graphics` instance"]
 }
 The height of this `Graphics` instance
+
+```
+Graphics.createArrayBuffer(16, 8, 1).getHeight() // returns 8
+```
 */
 int jswrap_graphics_getWidthOrHeight(JsVar *parent, bool height) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -989,6 +1024,10 @@ The number of bits per pixel of this `Graphics` instance
 so `getBPP` returns 3 and `asBMP`/`asImage`/etc return 3 bit images. However in
 order to allow dithering, the colors returned by `Graphics.getColor` and
 `Graphics.theme` are actually 16 bits.
+
+```
+Graphics.createArrayBuffer(16, 8, 4).getBPP() // returns 4
+```
 */
 int jswrap_graphics_getBPP(JsVar *parent) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1021,6 +1060,13 @@ This is mainly for use with Bangle.js. As introduced, the only allowed options a
 * `undefined` (the default) - reset everything, and set fg/bg to standard theme values
 * `"widget"` - as normal, but set fg/bg to the theme values for widgets
 * Any other value will be treated as `undefined`
+
+```
+var gfx = Graphics.createArrayBuffer(16, 16, 1);
+gfx.setFont("6x8:2").setFontAlign(0, 0);
+gfx.reset();
+gfx.getFont() // returns "4x6"
+```
 */
 JsVar *jswrap_graphics_reset(JsVar *parent, JsVar *usage) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1055,6 +1101,12 @@ JsVar *jswrap_graphics_reset(JsVar *parent, JsVar *usage) {
   "return_object" : "Graphics"
 }
 Clear the LCD with the Background Color
+
+```
+g.fillRect(0, 0, 7, 4);
+g.clear();
+g.getPixel(2, 2) // returns 0
+```
 */
 JsVar *jswrap_graphics_clear(JsVar *parent, bool resetState) {
   if (resetState) jsvUnLock(jswrap_graphics_reset(parent, NULL));
@@ -1159,6 +1211,21 @@ Fill a rectangular area in the Foreground Color
 
 On devices with enough memory, you can specify `{x,y,x2,y2,r}` as the first
 argument, which allows you to draw a rounded rectangle.
+
+```
+g.fillRect(1, 1, 4, 3);
+g.fillRect({x:6, y:1, x2:13, y2:7, r:3}); // rounded corners
+// draws (on a 15x9 display):
+// ...............
+// .####..######..
+// .####.########.
+// .####.########.
+// ......########.
+// ......########.
+// ......########.
+// .......######..
+// ...............
+```
 */
 JsVar *jswrap_graphics_fillRect(JsVar *parent, JsVar *opt, int y1, int x2, int y2) {
   return _jswrap_graphics_fillRect_col(parent,opt,y1,x2,y2,true);
@@ -1189,6 +1256,17 @@ Fill a rectangular area in the Background Color
 
 On devices with enough memory, you can specify `{x,y,x2,y2,r}` as the first
 argument, which allows you to draw a rounded rectangle.
+
+```
+g.fillRect(0, 0, 7, 4);
+g.clearRect(2, 1, 5, 3);
+// draws (on an 8x5 display):
+// ########
+// ##....##
+// ##....##
+// ##....##
+// ########
+```
 */
 JsVar *jswrap_graphics_clearRect(JsVar *parent, JsVar *opt, int y1, int x2, int y2) {
   return _jswrap_graphics_fillRect_col(parent,opt,y1,x2,y2,false);
@@ -1216,6 +1294,16 @@ Draw an unfilled rectangle 1px wide in the Foreground Color
 
 On devices with enough memory, you can specify `{x,y,x2,y2,r}` as the first
 argument, which allows you to draw a rounded rectangle.
+
+```
+g.drawRect(1, 1, 6, 3); // coordinates are inclusive
+// draws (on an 8x5 display):
+// ........
+// .######.
+// .#....#.
+// .######.
+// ........
+```
 */
 JsVar *jswrap_graphics_drawRect(JsVar *parent, JsVar *opt, int y1, int x2, int y2) {
   int x1, r;
@@ -1256,6 +1344,20 @@ JsVar *jswrap_graphics_drawRect(JsVar *parent, JsVar *opt, int y1, int x2, int y
   "return_object" : "Graphics"
 }
 Draw a filled circle in the Foreground Color
+
+```
+g.fillCircle(4, 4, 3);
+// draws (on a 9x9 display):
+// .........
+// ..#####..
+// .#######.
+// .#######.
+// .#######.
+// .#######.
+// .#######.
+// ..#####..
+// .........
+```
 */
  JsVar *jswrap_graphics_fillCircle(JsVar *parent, int x, int y, int rad) {
    return jswrap_graphics_fillEllipse(parent, x-rad, y-rad, x+rad, y+rad);
@@ -1302,6 +1404,20 @@ Draw a filled annulus in the Foreground Color
   "return_object" : "Graphics"
 }
 Draw an unfilled circle 1px wide in the Foreground Color
+
+```
+g.drawCircle(4, 4, 3);
+// draws (on a 9x9 display):
+// .........
+// ...###...
+// ..#...#..
+// .#.....#.
+// .#.....#.
+// .#.....#.
+// ..#...#..
+// ...###...
+// .........
+```
 */
 JsVar *jswrap_graphics_drawCircle(JsVar *parent, int x, int y, int rad) {
   return jswrap_graphics_drawEllipse(parent, x-rad, y-rad, x+rad, y+rad);
@@ -1322,6 +1438,10 @@ JsVar *jswrap_graphics_drawCircle(JsVar *parent, int x, int y, int rad) {
   "return_object" : "Graphics"
 }
 Draw a circle, centred at (x,y) with radius r in the current foreground color
+
+```
+g.drawCircleAA(88, 88, 50); // antialiased circle
+```
 */
 #ifdef GRAPHICS_ANTIALIAS
 JsVar *jswrap_graphics_drawCircleAA(JsVar *parent, int x, int y, int r) {
@@ -1349,6 +1469,18 @@ JsVar *jswrap_graphics_drawCircleAA(JsVar *parent, int x, int y, int r) {
   "return_object" : "Graphics"
 }
 Draw a filled ellipse in the Foreground Color
+
+```
+g.fillEllipse(1, 1, 10, 5);
+// draws (on a 12x7 display):
+// ............
+// ..#######...
+// .#########..
+// .#########..
+// .#########..
+// ..#######...
+// ............
+```
 */
 JsVar *jswrap_graphics_fillEllipse(JsVar *parent, int x, int y, int x2, int y2) {
    JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1373,6 +1505,18 @@ JsVar *jswrap_graphics_fillEllipse(JsVar *parent, int x, int y, int x2, int y2) 
   "return_object" : "Graphics"
 }
 Draw an ellipse in the Foreground Color
+
+```
+g.drawEllipse(1, 1, 10, 5);
+// draws (on a 12x7 display):
+// ............
+// ...#####....
+// ..#.....#...
+// .#.......#..
+// ..#.....#...
+// ...#####....
+// ............
+```
 */
 JsVar *jswrap_graphics_drawEllipse(JsVar *parent, int x, int y, int x2, int y2) {
    JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1393,6 +1537,12 @@ JsVar *jswrap_graphics_drawEllipse(JsVar *parent, int x, int y, int x2, int y2) 
   "return" : ["int32","The color"]
 }
 Get a pixel's color
+
+```
+g.setPixel(2, 3);
+g.getPixel(2, 3) // returns 1
+g.getPixel(0, 0) // returns 0
+```
 */
 int jswrap_graphics_getPixel(JsVar *parent, int x, int y) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1417,6 +1567,15 @@ type ColorResolvable = number | `#${string}`;
   "typescript" : "setPixel(x: number, y: number, col?: ColorResolvable): Graphics;"
 }
 Set a pixel's color
+
+```
+g.setPixel(1, 1);
+g.setPixel(3, 1, 1); // with a colour
+// draws (on a 5x3 display):
+// .....
+// .#.#.
+// .....
+```
 */
 JsVar *jswrap_graphics_setPixel(JsVar *parent, int x, int y, JsVar *color) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1591,9 +1750,9 @@ unsigned int jswrap_graphics_toColor(JsVar *parent, JsVar *r, JsVar *g, JsVar *b
 #endif
   } else {
     // just rgb
-    color = ((unsigned int)jsvGetInteger(r)) & ((1UL<<gfx.data.bpp)-1);
+    color = ((unsigned int)jsvGetInteger(r));
   }
-  return color;
+  return color & ((1UL<<gfx.data.bpp)-1);
 }
 
 /*JSON{
@@ -1663,6 +1822,14 @@ If you specified `color_order` when creating the `Graphics` instance, `r`,`g` an
 
 **Note:** On devices with low flash memory, `r` **must** be an integer representing the color in the current bit depth. It cannot
 be a floating point value, and `g` and `b` are ignored.
+
+```
+var gfx = Graphics.createArrayBuffer(8, 8, 16); // 16 bit RGB565 colour
+gfx.setColor(1, 0, 0).getColor() // returns 0xF800 - red, from r,g,b values between 0 and 1
+gfx.setColor("#00ff00").getColor() // returns 0x07E0 - green, from a '#rrggbb' string
+gfx.setColor("#00f").getColor() // returns 0x001F - blue, from a '#rgb' string
+gfx.setColor(0xFFE0).getColor() // returns 0xFFE0 - yellow, as the raw value for this bit depth
+```
 */
 /*JSON{
   "type" : "method",
@@ -1687,6 +1854,12 @@ See `Graphics.setColor` for more information on the mapping of `r`, `g`, and `b`
 
 **Note:** On devices with low flash memory, `r` **must** be an integer representing the color in the current bit depth. It cannot
 be a floating point value, and `g` and `b` are ignored.
+
+```
+var gfx = Graphics.createArrayBuffer(8, 8, 16); // 16 bit RGB565 colour
+gfx.setBgColor("#f00").clear(); // clear to red
+gfx.getPixel(0, 0) // returns 0xF800
+```
 */
 
 JsVar *jswrap_graphics_setColorX(JsVar *parent, JsVar *r, JsVar *g, JsVar *b, bool isForeground) {
@@ -1708,6 +1881,11 @@ JsVar *jswrap_graphics_setColorX(JsVar *parent, JsVar *r, JsVar *g, JsVar *b, bo
   "return" : ["int","The integer value of the colour"]
 }
 Get the color to use for subsequent drawing operations
+
+```
+var gfx = Graphics.createArrayBuffer(8, 8, 16); // 16 bit RGB565 colour
+gfx.setColor("#f00").getColor() // returns 0xF800
+```
 */
 /*JSON{
   "type" : "method",
@@ -1717,6 +1895,11 @@ Get the color to use for subsequent drawing operations
   "return" : ["int","The integer value of the colour"]
 }
 Get the background color to use for subsequent drawing operations
+
+```
+var gfx = Graphics.createArrayBuffer(8, 8, 16); // 16 bit RGB565 colour
+gfx.setBgColor("#f00").getBgColor() // returns 0xF800
+```
 */
 JsVarInt jswrap_graphics_getColorX(JsVar *parent, bool isForeground) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1752,6 +1935,17 @@ checked. For normal use, X and Y should be between 0 and
 **Note:** The x/y values here are rotated, so that if `Graphics.setRotation` is
 used they correspond to the coordinates given to the draw functions, *not to the
 physical device pixels*.
+
+```
+g.setClipRect(2, 1, 5, 3);
+g.fillRect(0, 0, 7, 4); // only the area inside the clip rect is drawn
+// draws (on an 8x5 display):
+// ........
+// ..####..
+// ..####..
+// ..####..
+// ........
+```
 */
 JsVar *jswrap_graphics_setClipRect(JsVar *parent, int x1, int y1, int x2, int y2) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1806,6 +2000,9 @@ g.drawString("Hello", 40, 80); // Also draws at 50,100
 
 The offset will be reset to 0 if `g.reset()` is called, or if `g.setOffset()` is called again
 (subsequent calls to g.setOffset() are not additive).
+
+The offset also applies when reading pixels back with `g.getPixel`, but `g.asImage`
+and `g.asBMP` always export the whole buffer.
 */
 JsVar *jswrap_graphics_setOffset(JsVar *parent, int x, int y) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1829,6 +2026,10 @@ JsVar *jswrap_graphics_setOffset(JsVar *parent, int x, int y) {
 Make subsequent calls to `drawString` use the built-in 4x6 pixel bitmap Font
 
 It is recommended that you use `Graphics.setFont("4x6")` for more flexibility.
+
+```
+g.setFontBitmap().getFont() // returns "4x6"
+```
 */
 /*JSON{
   "type" : "method",
@@ -1846,6 +2047,10 @@ Make subsequent calls to `drawString` use a Vector Font of the given height.
 
 It is recommended that you use `Graphics.setFont("Vector", size)` for more
 flexibility.
+
+```
+g.setFontVector(20).getFont() // returns "Vector:20"
+```
 */
 JsVar *jswrap_graphics_setFontSizeX(JsVar *parent, int size, bool isVectorFont) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -1987,6 +2192,29 @@ JsVar *jswrap_graphics_setFontPBF(JsVar *parent, JsVar *file, int scale) {
   "typescript" : "setFontAlign(x: -1 | 0 | 1, y?: -1 | 0 | 1, rotation?: 0 | 1 | 2 | 3): Graphics;"
 }
 Set the alignment for subsequent calls to `drawString`
+
+```
+g.setFontAlign(0, 0); // centre text on the given coordinates
+g.drawString("A", 4, 3);
+// draws (on a 9x7 display):
+// ...#.....
+// ..#.#....
+// ..#.#....
+// ..###....
+// ..#.#....
+// .........
+// .........
+g.clear().setFontAlign(1, 1); // align text right and bottom
+g.drawString("A", 8, 6);
+// draws (on a 9x7 display):
+// .....#...
+// ....#.#..
+// ....#.#..
+// ....###..
+// ....#.#..
+// .........
+// .........
+```
 */
 JsVar *jswrap_graphics_setFontAlign(JsVar *parent, int x, int y, int r) {
 #ifndef SAVE_ON_FLASH
@@ -2070,6 +2298,12 @@ You can also use these forms, but they are not recommended:
 
 For a list of available font names, you can use `g.getFonts()`.
 
+```
+g.setFont("6x8").getFontHeight() // returns 8
+g.setFont("6x8:2").getFontHeight() // returns 16 - double size
+g.setFont("6x8:2x3").getFontHeight() // returns 24 - double width, triple height
+g.setFont("Vector", 20).getFont() // returns "Vector:20"
+```
 */
 JsVar *jswrap_graphics_setFont(JsVar *parent, JsVar *fontId, int size) {
 #ifndef SAVE_ON_FLASH
@@ -2158,6 +2392,14 @@ specified, a colon and then the size is reported, like "4x6:2"
 
 **Note:** For custom fonts, `Custom` is currently reported instead of the font
 name.
+
+```
+g.setFont("4x6:2").getFont() // returns "4x6:2"
+// save and restore the current font
+var oldFont = g.getFont();
+g.setFont("Vector", 30).drawString("Big", 0, 0);
+g.setFont(oldFont);
+```
 */
 JsVar *jswrap_graphics_getFont(JsVar *parent) {
 #ifndef SAVE_ON_FLASH
@@ -2208,6 +2450,10 @@ Return an array of all fonts currently in the Graphics library.
 
 **Note:** Vector fonts are specified as `Vector#` where `#` is the font height.
 As there are effectively infinite fonts, just `Vector` is included in the list.
+
+```
+g.getFonts() // e.g. returns ["4x6","6x8","Vector"]
+```
 */
 
 void jswrap_graphics_getFonts_callback(void *cbdata, JsVar *key) {
@@ -2367,6 +2613,10 @@ static int _jswrap_graphics_fontMapCharacter(JsGraphicsFontInfo *info, int ch) {
   "return" : ["int","The height in pixels of the current font"]
 }
 Return the height in pixels of the current font
+
+```
+g.setFont("6x8:2").getFontHeight() // returns 16
+```
 */
 static int _jswrap_graphics_getFontHeightInternal(JsGraphics *gfx, JsGraphicsFontInfo *info) {
   if (info->font == JSGRAPHICS_FONTSIZE_VECTOR) {
@@ -2481,6 +2731,10 @@ JsVarInt _jswrap_graphics_stringWidth(JsGraphics *gfx, JsVar *var, int lineStart
   "typescript" : "stringWidth(str: string): number;"
 }
 Return the size in pixels of a string of text in the current font
+
+```
+g.setFont("6x8").stringWidth("Hello") // returns 30
+```
 */
 JsVarInt jswrap_graphics_stringWidth(JsVar *parent, JsVar *var) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -2546,7 +2800,7 @@ lines as an array.
 To render within the screen's width you can do:
 
 ```
-g.drawString(g.wrapString(text, g.getWidth()).join("\n")),
+g.drawString(g.wrapString(text, g.getWidth()).join("\n"));
 ```
 */
 JsVar *jswrap_graphics_wrapString(JsVar *parent, JsVar *str, int maxWidth) {
@@ -3252,6 +3506,15 @@ JsVar *jswrap_graphics_drawLineString(JsVar *parent, JsVar *var, int x, int y, J
   "return_object" : "Graphics"
 }
 Draw a line between x1,y1 and x2,y2 in the current foreground color
+
+```
+g.drawLine(0, 0, 7, 3);
+// draws (on an 8x4 display):
+// ##......
+// ..##....
+// ....##..
+// ......##
+```
 */
 JsVar *jswrap_graphics_drawLine(JsVar *parent, int x1, int y1, int x2, int y2) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -3276,6 +3539,10 @@ JsVar *jswrap_graphics_drawLine(JsVar *parent, int x1, int y1, int x2, int y2) {
   "return_object" : "Graphics"
 }
 Draw a line between x1,y1 and x2,y2 in the current foreground color
+
+```
+g.drawLineAA(10, 10, 160, 60); // antialiased line
+```
 */
 #ifdef GRAPHICS_ANTIALIAS
 JsVar *jswrap_graphics_drawLineAA(JsVar *parent, double x1, double y1, double x2, double y2) {
@@ -3308,6 +3575,19 @@ Draw a line from the last position of `lineTo` or `moveTo` to this position
 
 **Note:** Line width was only added for 2v30 and later, when there is enough memory available.
 On other builds it'll be ignored and a 1px wide line drawn.
+
+```
+g.moveTo(0, 0);
+g.lineTo(7, 0);
+g.lineTo(7, 4);
+g.lineTo(0, 4);
+// draws (on an 8x5 display):
+// ########
+// .......#
+// .......#
+// .......#
+// ########
+```
 */
 JsVar *jswrap_graphics_lineTo(JsVar *parent, int x, int y, int w) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -3372,6 +3652,15 @@ JsVar *jswrap_graphics_lineTo(JsVar *parent, int x, int y, int w) {
   "return_object" : "Graphics"
 }
 Move the cursor to a position - see lineTo
+
+```
+g.moveTo(0, 0).lineTo(7, 0); // draw a line
+g.moveTo(0, 2).lineTo(7, 2); // move without drawing, then draw another line
+// draws (on an 8x3 display):
+// ########
+// ........
+// ########
+```
 */
 JsVar *jswrap_graphics_moveTo(JsVar *parent, int x, int y) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -3399,6 +3688,25 @@ Draw a polyline (lines between each of the points in `poly`) in the current
 foreground color
 
 **Note:** there is a limit of 64 points (128 XY elements) for polygons
+
+```
+g.drawPoly([0,0, 7,0, 3,5], true); // closed
+// draws (on an 8x6 display):
+// ########
+// .#....#.
+// .#...#..
+// ..#..#..
+// ..#.#...
+// ...#....
+g.clear().drawPoly([0,0, 7,0, 3,5]); // open
+// draws (on an 8x6 display):
+// ########
+// ......#.
+// .....#..
+// .....#..
+// ....#...
+// ...#....
+```
 */
 /*JSON{
   "type" : "method",
@@ -3418,6 +3726,10 @@ Draw an **antialiased** polyline (lines between each of the points in `poly`) in
 the current foreground color
 
 **Note:** there is a limit of 64 points (128 XY elements) for polygons
+
+```
+g.drawPolyAA([10,10, 100,10, 50,80], true); // antialiased, closed triangle
+```
 */
 JsVar *jswrap_graphics_drawPoly_X(JsVar *parent, JsVar *poly, bool closed, bool antiAlias) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -3586,6 +3898,18 @@ JsVar *jswrap_graphics_fillPoly_X(JsVar *parent, JsVar *poly, bool antiAlias) {
   "typescript" : "setRotation(rotation: 0 | 1 | 2 | 3, reflect?: boolean): Graphics;"
 }
 Set the current rotation of the graphics device.
+
+```
+g.setRotation(1); // rotate 90 degrees clockwise
+g.drawString("A", 0, 0);
+// draws (on a 6x6 display):
+// .####.
+// ..#..#
+// .####.
+// ......
+// ......
+// ......
+```
 */
 JsVar *jswrap_graphics_setRotation(JsVar *parent, int rotation, bool reflect) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -3636,6 +3960,10 @@ decoded.
 `frames` is also included is the image contains more information than you'd
 expect for a single bitmap. In this case the bitmap might be an animation with
 multiple frames
+
+```
+g.imageMetrics(Graphics.createImage("XX\nXX\nXX")) // returns {width:2,height:3,bpp:1,transparent:false}
+```
 */
 JsVar *jswrap_graphics_imageMetrics(JsVar *parent, JsVar *var) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -4191,6 +4519,9 @@ var im = gfx.asImage("string");
 */
 JsVar *jswrap_graphics_asImage(JsVar *parent, JsVar *options) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
+#ifndef SAVE_ON_FLASH
+  gfx.data.offsetX = gfx.data.offsetY = 0; // export the whole buffer, ignoring setOffset (gfx is not written back)
+#endif
   bool isObject;
   int gw = jswrap_graphics_getWidthOrHeight(parent,false);
   int gh = jswrap_graphics_getWidthOrHeight(parent,true);
@@ -4338,6 +4669,14 @@ clear the modified area to 0.
 
 For instance if `g.setPixel(10,20)` was called, this would return `{x1:10,
 y1:20, x2:10, y2:20}`
+
+```
+g.getModified(true); // clear the modified area
+g.setPixel(10, 20);
+g.drawLine(1, 2, 5, 9);
+g.getModified(true) // returns {x1:1,y1:2,x2:10,y2:20}
+g.getModified() // returns undefined - nothing has been modified since
+```
 */
 JsVar *jswrap_graphics_getModified(JsVar *parent, bool reset) {
 #ifndef NO_MODIFIED_AREA
@@ -4383,6 +4722,17 @@ is filled with the background color.
 
 Note: This uses repeated pixel reads and writes, so will not work on platforms
 that don't support pixel reads.
+
+```
+g.drawLine(0, 0, 7, 0);
+g.drawLine(0, 0, 0, 3);
+g.scroll(2, 1); // move everything 2px right and 1px down
+// draws (on an 8x4 display):
+// ........
+// ..######
+// ..#.....
+// ..#.....
+```
 */
 JsVar *jswrap_graphics_scroll(JsVar *parent, int xdir, int ydir) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
@@ -4490,9 +4840,16 @@ JsVar *jswrap_graphics_blit(JsVar *parent, JsVar *options) {
 }
 Create a Windows BMP file from this `Graphics` instance, and return it as a
 String.
+
+```
+g.asBMP().substr(0, 2) // returns "BM" - the start of a BMP file
+```
 */
 JsVar *jswrap_graphics_asBMP_X(JsVar *parent, bool printBase64) {
   JsGraphics gfx; if (!graphicsGetFromVar(&gfx, parent)) return 0;
+#ifndef SAVE_ON_FLASH
+  gfx.data.offsetX = gfx.data.offsetY = 0; // export the whole buffer, ignoring setOffset (gfx is not written back)
+#endif
   int width = graphicsGetWidth(&gfx);
   int height = graphicsGetHeight(&gfx);
   int realBPP = gfx.data.bpp;
@@ -4674,6 +5031,10 @@ browser.
 
 The Espruino Web IDE can detect this data on the console and render the image
 inline automatically.
+
+```
+g.asURL().startsWith("data:image/bmp;base64,") // returns true
+```
 */
 JsVar *jswrap_graphics_asURL(JsVar *parent) {
   JsVar *imgData = jswrap_graphics_asBMP_X(parent, false/*printBase64*/);
@@ -4704,6 +5065,11 @@ for easy debugging and producing screenshots of what is currently in the
 **Note:** This may not work on some bit depths of `Graphics` instances. It will
 also not work for the main `Graphics` instance of Bangle.js 1 as the graphics on
 Bangle.js 1 are stored in write-only memory.
+
+```
+g.drawString("Hello", 0, 0);
+g.dump(); // prints 'data:image/bmp;base64,...' - the Web IDE shows this as an image
+```
 */
 void jswrap_graphics_dump(JsVar *parent) {
   jsiConsolePrintf("data:image/bmp;base64,");
@@ -4749,16 +5115,25 @@ void jswrap_graphics_saveScreenshot(JsVar *parent, JsVar *fileNameVar) {
   "generate" : "jswrap_graphics_quadraticBezier",
   "params" : [
     ["arr","JsVar","An array of three vertices, six entries in form of ```[x0,y0,x1,y1,x2,y2]```"],
-    ["options","JsVar","number of points to calculate"]
+    ["options","JsVar","[optional] An object of the form `{ count : int }` where `count` is the number of line segments to split the curve into"]
   ],
   "return" : ["JsVar", "Array with calculated points" ],
-  "typescript" : "quadraticBezier(arr: [number, number, number, number, number, number], options?: number): number[];"
+  "typescript" : "quadraticBezier(arr: [number, number, number, number, number, number], options?: { count?: number }): number[];"
 }
- Calculate the square area under a Bezier curve.
+Calculate the points along a quadratic Bezier curve, which can then be drawn
+with `Graphics.drawPoly`.
 
- x0,y0: start point x1,y1: control point y2,y2: end point
+`arr` is `[x0,y0, x1,y1, x2,y2]` where x0,y0 is the start point, x1,y1 is the
+control point and x2,y2 is the end point. The array returned contains the start
+point, the calculated points along the curve, and the end point.
 
- Max 10 points without start point.
+If `options.count` isn't specified, between 3 and 10 line segments are used,
+depending on the size of the curve.
+
+```
+g.quadraticBezier([0,0, 10,20, 20,0], {count:5}) // returns [0,0,4,6,8,10,12,10,16,6,20,0]
+g.drawPoly(g.quadraticBezier([0,0, 10,20, 20,0]));
+```
 */
 JsVar *jswrap_graphics_quadraticBezier( JsVar *parent, JsVar *arr, JsVar *options ){
   NOT_USED(parent);
@@ -4792,13 +5167,14 @@ JsVar *jswrap_graphics_quadraticBezier( JsVar *parent, JsVar *arr, JsVar *option
   int dmin = (dx < dy) ? dx : dy;
   if (dmin==0) dmin=1;
   int s =  FP_MUL*sn / dmin;
-  if ( s >= FP_MUL)  s = FP_MUL/3;
+  if ( s > FP_MUL/3)  s = FP_MUL/3; // at least 3 segments
   if ( s < FP_MUL/10) s = FP_MUL/10;
   if (count > 0) s = FP_MUL / count;
 
   jsvArrayPush2Int(result, xy[0].x, xy[0].y);
 
-  for ( int t = s; t <= FP_MUL; t += s ) {
+  // stop half a step early so we don't add a point that's (almost) the end point, then add the end point itself
+  for ( int t = s; t < FP_MUL - s/2; t += s ) {
     int t2 = (t*t) >> FP_SHIFT;
     int tp2 = ((FP_MUL - t) * (FP_MUL - t)) >> FP_SHIFT;
     int tpt = (2 * (FP_MUL - t) * t) >> FP_SHIFT;
@@ -4918,6 +5294,21 @@ Flood fills the given `Graphics` instance out from a particular point.
 
 **Note:** This only works on `Graphics` instances that support readback with `getPixel`. It
 is also not capable of filling over dithered patterns (eg non-solid colours on Bangle.js 2)
+
+```
+g.drawCircle(4, 4, 3);
+g.floodFill(4, 4); // fill the inside of the circle
+// draws (on a 9x9 display):
+// .........
+// ...###...
+// ..#####..
+// .#######.
+// .#######.
+// .#######.
+// ..#####..
+// ...###...
+// .........
+```
 */
 static bool _jswrap_graphics_floodFill_inside(JsGraphics *gfx, int x, int y, unsigned int col) {
   if (x<0 || y<0 || x>=gfx->data.width || y>=gfx->data.height) return false;

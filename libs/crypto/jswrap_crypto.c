@@ -203,6 +203,12 @@ Performs a SHA1 hash and returns the result as a 20 byte ArrayBuffer.
 **Note:** On some boards (currently only Espruino Original) there isn't space
 for a fully unrolled SHA1 implementation so a slower all-JS implementation is
 used instead.
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+toHex(require("crypto").SHA1("Hello")) // returns "f7ff9e8b7bb2e09b70935a5d785e0cc5d9d0abf0"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -212,12 +218,18 @@ used instead.
   "params" : [
     ["message","JsVar","The message to apply the hash to"]
   ],
-  "return" : ["JsVar","Returns a 20 byte ArrayBuffer"],
+  "return" : ["JsVar","Returns a 28 byte ArrayBuffer"],
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_SHA256"
 }
 
 Performs a SHA224 hash and returns the result as a 28 byte ArrayBuffer
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+toHex(require("crypto").SHA224("Hello")) // returns "4149da18aa8bfc2b1e382c6c26556d01a92c261b6436dad5e3be3fcc"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -227,12 +239,18 @@ Performs a SHA224 hash and returns the result as a 28 byte ArrayBuffer
   "params" : [
     ["message","JsVar","The message to apply the hash to"]
   ],
-  "return" : ["JsVar","Returns a 20 byte ArrayBuffer"],
+  "return" : ["JsVar","Returns a 32 byte ArrayBuffer"],
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_SHA256"
 }
 
 Performs a SHA256 hash and returns the result as a 32 byte ArrayBuffer
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+toHex(require("crypto").SHA256("Hello")) // returns "185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -242,12 +260,19 @@ Performs a SHA256 hash and returns the result as a 32 byte ArrayBuffer
   "params" : [
     ["message","JsVar","The message to apply the hash to"]
   ],
-  "return" : ["JsVar","Returns a 20 byte ArrayBuffer"],
+  "return" : ["JsVar","Returns a 48 byte ArrayBuffer"],
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_SHA512"
 }
 
 Performs a SHA384 hash and returns the result as a 48 byte ArrayBuffer
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+require("crypto").SHA384("Hello").byteLength // returns 48
+toHex(require("crypto").SHA384("Hello")).substr(0,16) // returns "3519fe5ad2c596ef"
+```
 */
 /*JSON{
   "type" : "staticmethod",
@@ -257,12 +282,19 @@ Performs a SHA384 hash and returns the result as a 48 byte ArrayBuffer
   "params" : [
     ["message","JsVar","The message to apply the hash to"]
   ],
-  "return" : ["JsVar","Returns a 32 byte ArrayBuffer"],
+  "return" : ["JsVar","Returns a 64 byte ArrayBuffer"],
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_SHA512"
 }
 
 Performs a SHA512 hash and returns the result as a 64 byte ArrayBuffer
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+require("crypto").SHA512("Hello").byteLength // returns 64
+toHex(require("crypto").SHA512("Hello")).substr(0,16) // returns "3615f80c9d293ed7"
+```
 */
 
 #ifdef USE_TLS
@@ -274,14 +306,23 @@ Performs a SHA512 hash and returns the result as a 64 byte ArrayBuffer
   "params" : [
     ["passphrase","JsVar","Passphrase"],
     ["salt","JsVar","Salt for turning passphrase into a key"],
-    ["options","JsVar","Object of Options, `{ keySize: 8 (in 32 bit words), iterations: 10, hasher: 'SHA1'/'SHA224'/'SHA256'/'SHA384'/'SHA512' }`"]
+    ["options","JsVar","[optional] Object of Options, `{ keySize: 4 (in 32 bit words, default 4 = 128 bits), iterations: 1 (default 1), hasher: 'SHA1' (default)/'SHA224'/'SHA256'/'SHA384'/'SHA512' }`"]
   ],
   "return" : ["JsVar","Returns an `ArrayBuffer`"],
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_TLS"
 }
 
-Password-Based Key Derivation Function 2 algorithm, using SHA512
+Password-Based Key Derivation Function 2 algorithm. By default this creates a 128 bit
+key using a single iteration of SHA1 - use the `options` argument to change this.
+
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+var key = require("crypto").PBKDF2("Secret Passphrase", "salt", {keySize:8, iterations:1000, hasher:"SHA256"});
+key.byteLength // returns 32 (8 x 32 bit words)
+toHex(key) // returns "28e7deb1f11e34cbb398e60695205f17d98d400e7f47f91388ede01a4486e409"
+```
 */
 JsVar *jswrap_crypto_PBKDF2(JsVar *passphrase, JsVar *salt, JsVar *options) {
   int iterations = 1;
@@ -486,6 +527,15 @@ static NO_INLINE JsVar *jswrap_crypto_AEScrypt(JsVar *message, JsVar *key, JsVar
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_AES"
 }
+```
+function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
+
+var key = E.toArrayBuffer("0123456789abcdef"); // 128 bit key
+var iv = E.toArrayBuffer("fedcba9876543210");
+// the message length must be a multiple of 16 bytes
+var enc = require("crypto").AES.encrypt("Hello World 1234", key, {iv:iv, mode:"CBC"});
+toHex(enc) // returns "f42548777fbddcec281f19e6cd25e36d"
+```
 */
 JsVar *jswrap_crypto_AES_encrypt(JsVar *message, JsVar *key, JsVar *options) {
   return jswrap_crypto_AEScrypt(message, key, options, true);
@@ -505,6 +555,12 @@ JsVar *jswrap_crypto_AES_encrypt(JsVar *message, JsVar *key, JsVar *options) {
   "return_object" : "ArrayBuffer",
   "ifdef" : "USE_AES"
 }
+```
+var key = E.toArrayBuffer("0123456789abcdef"); // 128 bit key
+var iv = E.toArrayBuffer("fedcba9876543210");
+var enc = require("crypto").AES.encrypt("Hello World 1234", key, {iv:iv, mode:"CBC"});
+E.toString(require("crypto").AES.decrypt(enc, key, {iv:iv, mode:"CBC"})) // returns "Hello World 1234"
+```
 */
 JsVar *jswrap_crypto_AES_decrypt(JsVar *message, JsVar *key, JsVar *options) {
   return jswrap_crypto_AEScrypt(message, key, options, false);

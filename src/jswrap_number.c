@@ -38,6 +38,12 @@ This is the built-in JavaScript class for numbers.
   ]
 }
 Creates a number
+
+```
+Number("42") // returns 42
+Number("0x10") // returns 16
+Number("hello") // returns NaN
+```
  */
 JsVar *jswrap_number_constructor(JsVar *args) {
   if (jsvGetArrayLength(args)==0) return jsvNewFromInteger(0);
@@ -72,14 +78,24 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "NaN",
   "generate_full" : "NAN",
   "return" : ["float","Not a  Number"]
-}*/
+}
+```
+isNaN(NaN) // returns true
+NaN == NaN // returns false - use isNaN to check
+```
+*/
 
 /*JSON{
   "type" : "variable",
   "name" : "Infinity",
   "generate_full" : "INFINITY",
   "return" : ["float","Positive Infinity (1/0)"]
-}*/
+}
+```
+1/0 // returns Infinity
+-1/0 // returns -Infinity
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -87,7 +103,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "NaN",
   "generate_full" : "NAN",
   "return" : ["float","Not a  Number"]
-}*/
+}
+```
+isNaN(Number.NaN) // returns true
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -95,7 +115,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "MAX_VALUE",
   "generate_full" : "DBL_MAX",
   "return" : ["float","Maximum representable value"]
-}*/
+}
+```
+Number.MAX_VALUE // returns 1.7976931348623157e+308
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -103,7 +127,14 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "MIN_VALUE",
   "generate_full" : "DBL_MIN",
   "return" : ["float","Smallest representable value"]
-}*/
+}
+```
+Number.MIN_VALUE // returns 2.2250738585e-308
+```
+
+**Note:** Espruino returns the smallest *normalised* double (C's `DBL_MIN`),
+whereas standard JavaScript returns the smallest denormalised value (`5e-324`)
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -111,7 +142,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "NEGATIVE_INFINITY",
   "generate_full" : "-INFINITY",
   "return" : ["float","Negative Infinity (-1/0)"]
-}*/
+}
+```
+Number.NEGATIVE_INFINITY // returns -Infinity
+```
+*/
 
 /*JSON{
   "type" : "staticproperty",
@@ -119,7 +154,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "name" : "POSITIVE_INFINITY",
   "generate_full" : "INFINITY",
   "return" : ["float","Positive Infinity (1/0)"]
-}*/
+}
+```
+Number.POSITIVE_INFINITY // returns Infinity
+```
+*/
 
 /*JSON{
   "type" : "method",
@@ -132,6 +171,11 @@ JsVar *jswrap_number_constructor(JsVar *args) {
   "return" : ["JsVar","A string"]
 }
 Format the number as a fixed point number
+
+```
+(3.14159).toFixed(2) // returns "3.14"
+(10).toFixed(1) // returns "10.0"
+```
  */
 JsVar *jswrap_number_toFixed(JsVar *parent, int decimals) {
   if (decimals<0) decimals=0;

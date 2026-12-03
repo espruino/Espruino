@@ -267,6 +267,12 @@ since startup).
 
 **Note:** Desktop JS engines return an integer value for `Date.now()`, however Espruino
 returns a floating point value, accurate to fractions of a millisecond.
+
+```
+var t = Date.now();
+// ... do something ...
+print("Took "+(Date.now()-t)+" ms");
+```
  */
 JsVarFloat jswrap_date_now() {
   // Not quite sure why we need this, but (JsVarFloat)jshGetSystemTime() / (JsVarFloat)jshGetTimeFromMilliseconds(1) in inaccurate on STM32
@@ -299,6 +305,13 @@ JsVar *jswrap_date_from_milliseconds(JsVarFloat time) {
   ]
 }
 Creates a date object
+
+```
+new Date(2025, 0, 15, 13, 45).toString() // returns "Wed Jan 15 2025 13:45:00 GMT+0000"
+new Date("2025-01-15T13:45:30Z").getTime() // returns 1736948730000
+new Date(0).toISOString() // returns "1970-01-01T00:00:00.000Z"
+new Date() // the current time
+```
  */
 JsVar *jswrap_date_constructor(JsVar *args) {
   JsVarFloat time = 0;
@@ -342,6 +355,10 @@ JsVar *jswrap_date_constructor(JsVar *args) {
 }
 This returns the time-zone offset from UTC, in minutes.
 
+```
+E.setTimeZone(1);
+new Date().getTimezoneOffset() // returns -60
+```
  */
 int jswrap_date_getTimezoneOffset(JsVar *parent) {
   return -getTimeFromDateVar(parent, false/*system timezone*/).zone;
@@ -354,14 +371,20 @@ int jswrap_date_getTimezoneOffset(JsVar *parent) {
   "class" : "Date",
   "name" : "getIsDST",
   "generate" : "jswrap_date_getIsDST",
-  "return" : ["int32","true if daylight savings time is in effect"],
+  "return" : ["bool","true if daylight savings time is in effect"],
   "typescript" : "getIsDST(): boolean"
 }
 This returns a boolean indicating whether daylight savings time is in effect.
 
+```
+// UK: GMT, or BST (+1 hour) from the last Sunday in March to the last Sunday in October
+E.setDST(60,0,4,0,2,0,60,4,0,9,0,120);
+new Date("2025-07-01T12:00:00Z").getIsDST() // returns true - in summer time
+new Date("2025-01-01T12:00:00Z").getIsDST() // returns false
+```
  */
-int jswrap_date_getIsDST(JsVar *parent) {
-  return getTimeFromDateVar(parent, false/*system timezone*/).is_dst ? 1 : 0;
+bool jswrap_date_getIsDST(JsVar *parent) {
+  return getTimeFromDateVar(parent, false/*system timezone*/).is_dst;
 }
 
 /*JSON{
@@ -372,6 +395,10 @@ int jswrap_date_getIsDST(JsVar *parent) {
   "return" : ["float",""]
 }
 Return the number of milliseconds since 1970
+
+```
+new Date("2025-01-15T13:45:30Z").getTime() // returns 1736948730000
+```
  */
 /*JSON{
   "type" : "method",
@@ -381,6 +408,12 @@ Return the number of milliseconds since 1970
   "return" : ["float",""]
 }
 Return the number of milliseconds since 1970
+
+```
+new Date("2025-01-15T13:45:30Z").valueOf() // returns 1736948730000
+var d1 = new Date(2025,0,1), d2 = new Date(2025,0,2);
+d2 - d1 // returns 86400000 - valueOf lets Dates be subtracted
+```
  */
 JsVarFloat jswrap_date_getTime(JsVar *date) {
   return jsvObjectGetFloatChild(date, "ms");
@@ -396,6 +429,12 @@ JsVarFloat jswrap_date_getTime(JsVar *date) {
   "return" : ["float","the number of milliseconds since 1970"]
 }
 Set the time/date of this Date class
+
+```
+var d = new Date();
+d.setTime(0);
+d.toISOString() // returns "1970-01-01T00:00:00.000Z"
+```
  */
 JsVarFloat jswrap_date_setTime(JsVar *date, JsVarFloat timeValue) {
 #ifdef ESPR_LIMIT_DATE_RANGE
@@ -420,6 +459,11 @@ JsVarFloat jswrap_date_setTime(JsVar *date, JsVarFloat timeValue) {
   "return" : ["int32",""]
 }
 0..23
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getHours() // returns 13
+```
  */
 int jswrap_date_getHours(JsVar *parent) {
   return getTimeFromDateVar(parent, false/*system timezone*/).hour;
@@ -433,6 +477,11 @@ int jswrap_date_getHours(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..59
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getMinutes() // returns 45
+```
  */
 int jswrap_date_getMinutes(JsVar *parent) {
   return getTimeFromDateVar(parent, false/*system timezone*/).min;
@@ -446,6 +495,11 @@ int jswrap_date_getMinutes(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..59
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getSeconds() // returns 30
+```
  */
 int jswrap_date_getSeconds(JsVar *parent) {
   return getTimeFromDateVar(parent, false/*system timezone*/).sec;
@@ -459,6 +513,11 @@ int jswrap_date_getSeconds(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..999
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getMilliseconds() // returns 500
+```
  */
 int jswrap_date_getMilliseconds(JsVar *parent) {
   return getTimeFromDateVar(parent, false/*system timezone*/).ms;
@@ -472,6 +531,10 @@ int jswrap_date_getMilliseconds(JsVar *parent) {
   "return" : ["int32",""]
 }
 Day of the week (0=sunday, 1=monday, etc)
+
+```
+new Date(2025, 0, 15).getDay() // returns 3 (Wednesday)
+```
  */
 int jswrap_date_getDay(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, false/*system timezone*/).dow;
@@ -485,6 +548,11 @@ int jswrap_date_getDay(JsVar *parent) {
   "return" : ["int32",""]
 }
 Day of the month 1..31
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getDate() // returns 15
+```
  */
 int jswrap_date_getDate(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, false/*system timezone*/).day;
@@ -499,6 +567,10 @@ int jswrap_date_getDate(JsVar *parent) {
   "return" : ["int32",""]
 }
 Month of the year 0..11
+
+```
+new Date(2025, 0, 15).getMonth() // returns 0 (January)
+```
  */
 int jswrap_date_getMonth(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, false/*system timezone*/).month;
@@ -512,6 +584,11 @@ int jswrap_date_getMonth(JsVar *parent) {
   "return" : ["int32",""]
 }
 The year, e.g. 2014
+
+```
+var d = new Date(2025, 0, 15, 13, 45, 30, 500);
+d.getFullYear() // returns 2025
+```
  */
 int jswrap_date_getFullYear(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, false/*system timezone*/).year;
@@ -526,6 +603,13 @@ int jswrap_date_getFullYear(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..23
+
+```
+E.setTimeZone(1);
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getHours() // returns 14 - local time
+d.getUTCHours() // returns 13
+```
  */
 int jswrap_date_getUTCHours(JsVar *parent) {
   return getTimeFromDateVar(parent, true/*UTC*/).hour;
@@ -540,6 +624,11 @@ int jswrap_date_getUTCHours(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..59
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCMinutes() // returns 45
+```
  */
 int jswrap_date_getUTCMinutes(JsVar *parent) {
   return getTimeFromDateVar(parent, true/*UTC*/).min;
@@ -554,6 +643,11 @@ int jswrap_date_getUTCMinutes(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..59
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCSeconds() // returns 30
+```
  */
 int jswrap_date_getUTCSeconds(JsVar *parent) {
   return getTimeFromDateVar(parent, true/*UTC*/).sec;
@@ -568,6 +662,11 @@ int jswrap_date_getUTCSeconds(JsVar *parent) {
   "return" : ["int32",""]
 }
 0..999
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCMilliseconds() // returns 500
+```
  */
 int jswrap_date_getUTCMilliseconds(JsVar *parent) {
   return getTimeFromDateVar(parent, true/*UTC*/).ms;
@@ -582,6 +681,11 @@ int jswrap_date_getUTCMilliseconds(JsVar *parent) {
   "return" : ["int32",""]
 }
 Day of the week (0=sunday, 1=monday, etc)
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCDay() // returns 3 (Wednesday)
+```
  */
 int jswrap_date_getUTCDay(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, true/*UTC*/).dow;
@@ -596,6 +700,11 @@ int jswrap_date_getUTCDay(JsVar *parent) {
   "return" : ["int32",""]
 }
 Day of the month 1..31
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCDate() // returns 15
+```
  */
 int jswrap_date_getUTCDate(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, true/*UTC*/).day;
@@ -611,6 +720,11 @@ int jswrap_date_getUTCDate(JsVar *parent) {
   "return" : ["int32",""]
 }
 Month of the year 0..11
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCMonth() // returns 0 (January)
+```
  */
 int jswrap_date_getUTCMonth(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, true/*UTC*/).month;
@@ -625,6 +739,11 @@ int jswrap_date_getUTCMonth(JsVar *parent) {
   "return" : ["int32",""]
 }
 The year, e.g. 2014
+
+```
+var d = new Date("2025-01-15T13:45:30.500Z");
+d.getUTCFullYear() // returns 2025
+```
  */
 int jswrap_date_getUTCFullYear(JsVar *parent) {
   return getCalendarDateFromDateVar(parent, true/*UTC*/).year;
@@ -649,6 +768,12 @@ int jswrap_date_getUTCFullYear(JsVar *parent) {
   "typescript" : "setHours(hoursValue: number, minutesValue?: number, secondsValue?: number, millisecondsValue?: number): number;"
 }
 0..23
+
+```
+var d = new Date(2025, 0, 15);
+d.setHours(10, 30);
+d.toString() // returns "Wed Jan 15 2025 10:30:00 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setHours(JsVar *parent, int hoursValue, JsVar *minutesValue, JsVar *secondsValue, JsVar *millisecondsValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -678,6 +803,12 @@ JsVarFloat jswrap_date_setHours(JsVar *parent, int hoursValue, JsVar *minutesVal
   "typescript" : "setMinutes(minutesValue: number, secondsValue?: number, millisecondsValue?: number): number;"
 }
 0..59
+
+```
+var d = new Date(2025, 0, 15, 10, 0);
+d.setMinutes(90); // out of range values roll over
+d.toString() // returns "Wed Jan 15 2025 11:30:00 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setMinutes(JsVar *parent, int minutesValue, JsVar *secondsValue, JsVar *millisecondsValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -704,6 +835,12 @@ JsVarFloat jswrap_date_setMinutes(JsVar *parent, int minutesValue, JsVar *second
   "typescript" : "setSeconds(secondsValue: number, millisecondsValue?: number): number;"
 }
 0..59
+
+```
+var d = new Date(2025, 0, 15, 10, 0);
+d.setSeconds(30);
+d.toString() // returns "Wed Jan 15 2025 10:00:30 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setSeconds(JsVar *parent, int secondsValue, JsVar *millisecondsValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -725,6 +862,11 @@ JsVarFloat jswrap_date_setSeconds(JsVar *parent, int secondsValue, JsVar *millis
   ],
   "return" : ["float","The number of milliseconds since 1970"]
 }
+```
+var d = new Date(2025, 0, 15, 10, 0);
+d.setMilliseconds(250);
+d.toISOString() // returns "2025-01-15T10:00:00.250Z"
+```
  */
 JsVarFloat jswrap_date_setMilliseconds(JsVar *parent, int millisecondsValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -745,6 +887,12 @@ JsVarFloat jswrap_date_setMilliseconds(JsVar *parent, int millisecondsValue) {
   "return" : ["float","The number of milliseconds since 1970"]
 }
 Day of the month 1..31
+
+```
+var d = new Date(2025, 0, 15);
+d.setDate(32); // out of range values roll over into the next month
+d.toString() // returns "Sat Feb 1 2025 00:00:00 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setDate(JsVar *parent, int dayValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -770,6 +918,12 @@ JsVarFloat jswrap_date_setDate(JsVar *parent, int dayValue) {
   "typescript" : "setMonth(monthValue: number, dayValue?: number): number;"
 }
 Month of the year 0..11
+
+```
+var d = new Date(2025, 0, 15);
+d.setMonth(5);
+d.toString() // returns "Sun Jun 15 2025 00:00:00 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setMonth(JsVar *parent, int monthValue, JsVar *dayValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -796,6 +950,11 @@ JsVarFloat jswrap_date_setMonth(JsVar *parent, int monthValue, JsVar *dayValue) 
   "return" : ["float","The number of milliseconds since 1970"],
   "typescript" : "setFullYear(yearValue: number, monthValue?: number, dayValue?: number): number;"
 }
+```
+var d = new Date(2025, 0, 15);
+d.setFullYear(2030);
+d.toString() // returns "Tue Jan 15 2030 00:00:00 GMT+0000"
+```
  */
 JsVarFloat jswrap_date_setFullYear(JsVar *parent, int yearValue, JsVar *monthValue, JsVar *dayValue) {
   TimeInDay td = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -826,6 +985,10 @@ Converts to a String, e.g: `Fri Jun 20 2014 14:52:20 GMT+0000`
 
  **Note:** This uses whatever timezone was set with `E.setTimeZone()` or
  `E.setDST()`
+
+```
+new Date(2025, 0, 15, 13, 45).toString() // returns "Wed Jan 15 2025 13:45:00 GMT+0000"
+```
 */
 JsVar *jswrap_date_toString(JsVar *parent) {
   TimeInDay time = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -857,6 +1020,10 @@ JsVar *jswrap_date_toString(JsVar *parent) {
 Converts to a String, e.g: `Fri, 20 Jun 2014 14:52:20 GMT`
 
  **Note:** This always assumes a timezone of GMT
+
+```
+new Date("2025-01-15T13:45:30Z").toUTCString() // returns "Wed, 15 Jan 2025 13:45:30 GMT"
+```
  */
 JsVar *jswrap_date_toUTCString(JsVar *parent) {
   TimeInDay time = getTimeFromDateVar(parent, true/*GMT*/);
@@ -876,6 +1043,10 @@ JsVar *jswrap_date_toUTCString(JsVar *parent) {
 Converts to a ISO 8601 String, e.g: `2014-06-20T14:52:20.123Z`
 
  **Note:** This always assumes a timezone of GMT
+
+```
+new Date("2025-01-15T13:45:30Z").toISOString() // returns "2025-01-15T13:45:30.000Z"
+```
  */
 /*JSON{
   "type" : "method",
@@ -886,6 +1057,11 @@ Converts to a ISO 8601 String, e.g: `2014-06-20T14:52:20.123Z`
   "typescript" : "toJSON(): string;"
 }
 Calls `Date.toISOString` to output this date to JSON
+
+```
+JSON.stringify({time: new Date("2025-01-15T13:45:30Z")})
+// returns '{"time":"2025-01-15T13:45:30.000Z"}'
+```
 */
 JsVar *jswrap_date_toISOString(JsVar *parent) {
   TimeInDay time = getTimeFromDateVar(parent, true/*GMT*/);
@@ -904,6 +1080,13 @@ JsVar *jswrap_date_toISOString(JsVar *parent) {
 }
 Converts to a ISO 8601 String (with timezone information), e.g:
 `2014-06-20T14:52:20.123-0500`
+
+```
+E.setTimeZone(1);
+var d = new Date("2025-01-15T13:45:30Z");
+d.toLocalISOString() // returns "2025-01-15T14:45:30.000+0100"
+d.toISOString() // returns "2025-01-15T13:45:30.000Z"
+```
  */
 JsVar *jswrap_date_toLocalISOString(JsVar *parent) {
   TimeInDay time = getTimeFromDateVar(parent, false/*system timezone*/);
@@ -997,6 +1180,11 @@ static bool _parse_time(TimeInDay *time, int initialChars) {
 }
 Parse a date string and return milliseconds since 1970. Data can be either
 '2011-10-20T14:48:00', '2011-10-20' or 'Mon, 25 Dec 1995 13:30:00 +0430'
+
+```
+Date.parse("2025-01-15T13:45:30Z") // returns 1736948730000
+Date.parse("Wed, 15 Jan 2025 13:45:30 GMT") // returns 1736948730000
+```
  */
 JsVarFloat jswrap_date_parse(JsVar *str) {
   if (!jsvIsString(str)) return 0;

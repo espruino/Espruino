@@ -1099,6 +1099,24 @@ void serverResponseSetHeader(JsVar *httpServerResponseVar, JsVar *name, JsVar *v
 }
 
 
+/// Get the reason phrase for an HTTP status code (an empty reason phrase is allowed by RFC 7230)
+static const char *httpGetStatusMessage(int statusCode) {
+  switch (statusCode) {
+    case 200: return "OK";
+    case 201: return "Created";
+    case 204: return "No Content";
+    case 301: return "Moved Permanently";
+    case 302: return "Found";
+    case 304: return "Not Modified";
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 500: return "Internal Server Error";
+    default: return "";
+  }
+}
+
 void serverResponseWriteHead(JsVar *httpServerResponseVar, int statusCode, JsVar *explicitHeaders) {
   DBG("serverResponseWriteHead %d\n", statusCode);
   if (!jsvIsUndefined(explicitHeaders) && !jsvIsObject(explicitHeaders)) {
@@ -1121,7 +1139,7 @@ void serverResponseWriteHead(JsVar *httpServerResponseVar, int statusCode, JsVar
   if (jsvIsObject(explicitHeaders)) jsvObjectAppendAll(headers, explicitHeaders);
 
 
-  sendData = jsvVarPrintf("HTTP/1.1 %d OK\r\nServer: Espruino "JS_VERSION"\r\n", statusCode);
+  sendData = jsvVarPrintf("HTTP/1.1 %d %s\r\nServer: Espruino "JS_VERSION"\r\n", statusCode, httpGetStatusMessage(statusCode));
   if (headers) {
     httpAppendHeaders(sendData, headers);
     // if Transfer-Encoding:chunked was set, subsequent writes need to 'chunk' the data that is sent

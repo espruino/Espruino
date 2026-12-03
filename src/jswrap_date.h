@@ -59,7 +59,7 @@ int jswrap_date_getDate(JsVar *parent);
 int jswrap_date_getMonth(JsVar *parent);
 int jswrap_date_getFullYear(JsVar *parent);
 #ifndef ESPR_NO_DAYLIGHT_SAVING
-int jswrap_date_getIsDST(JsVar *parent);
+bool jswrap_date_getIsDST(JsVar *parent);
 #endif
 #ifndef SAVE_ON_FLASH
 int jswrap_date_getUTCHours(JsVar *parent);
