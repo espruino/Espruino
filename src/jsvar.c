@@ -75,9 +75,9 @@ JsVarRefSigned jsvGetFirstChildSigned(const JsVar *v) {
     return ((JsVarRefSigned)v->varData.ref.firstChild) + JSVARREF_MIN*2;
   return (JsVarRefSigned)v->varData.ref.firstChild;
 }
-JsVarRef jsvGetLastChild(const JsVar *v) { return v->varData.ref.lastChild; }
+HOT_FUNCTION JsVarRef jsvGetLastChild(const JsVar *v) { return v->varData.ref.lastChild; }
 JsVarRef jsvGetNextSibling(const JsVar *v) { return v->varData.ref.nextSibling; }
-JsVarRef jsvGetPrevSibling(const JsVar *v) { return v->varData.ref.prevSibling; }
+HOT_FUNCTION JsVarRef jsvGetPrevSibling(const JsVar *v) { return v->varData.ref.prevSibling; }
 void jsvSetFirstChild(JsVar *v, JsVarRef r) { v->varData.ref.firstChild = r; }
 void jsvSetLastChild(JsVar *v, JsVarRef r) { v->varData.ref.lastChild = r; }
 void jsvSetNextSibling(JsVar *v, JsVarRef r) { v->varData.ref.nextSibling = r; }
@@ -130,43 +130,43 @@ unsigned char jsvGetLocks(JsVar *v) { return (unsigned char)((v->flags>>JSV_LOCK
 #define JSV_IS_NONAPPENDABLE_STRING(f) (JSV_IS_FLAT_STRING(f) || JSV_IS_NATIVE_STRING(f) || JSV_IS_FLASH_STRING(f))
 
 bool jsvIsRoot(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_ROOT(f); }
-bool jsvIsPin(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; NOT_USED(f); return JSV_IS_PIN(f); } // NOT_USED(f) avoids compile warnings for some builds
+HOT_FUNCTION bool jsvIsPin(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; NOT_USED(f); return JSV_IS_PIN(f); } // NOT_USED(f) avoids compile warnings for some builds
 bool jsvIsSimpleInt(const JsVar *v) { return v && (v->flags&JSV_VARTYPEMASK)==JSV_INTEGER; } // is just a very basic integer value
-bool jsvIsInt(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_INT(f); }
-bool jsvIsFloat(const JsVar *v) { return v && (v->flags&JSV_VARTYPEMASK)==JSV_FLOAT; }
+HOT_FUNCTION bool jsvIsInt(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_INT(f); }
+HOT_FUNCTION bool jsvIsFloat(const JsVar *v) { return v && (v->flags&JSV_VARTYPEMASK)==JSV_FLOAT; }
 bool jsvIsBoolean(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_BOOL(f); }
-bool jsvIsString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_STRING(f); } ///< String, or a NAME too
+HOT_FUNCTION bool jsvIsString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_STRING(f); } ///< String, or a NAME too
 bool jsvIsUTF8String(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_UNICODE_STRING(f); } ///< Just a unicode string (UTF8 JsVar, pointing to a string)
 bool jsvIsBasicString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_BASIC_STRING(f); } ///< Just a string (NOT a name/flatstr/nativestr or flashstr)
-bool jsvIsStringExt(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_STRING_EXT(f); } ///< The extra bits dumped onto the end of a string to store more data
+HOT_FUNCTION bool jsvIsStringExt(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_STRING_EXT(f); } ///< The extra bits dumped onto the end of a string to store more data
 bool jsvIsFlatString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_FLAT_STRING(f); }
 bool jsvIsNativeString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_NATIVE_STRING(f); }
 bool jsvIsFlashString(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; NOT_USED(f); return JSV_IS_FLASH_STRING(f); } // NOT_USED(f) avoids compile warnings for some builds
 bool jsvIsConstant(const JsVar *v) { return v && (v->flags&JSV_CONSTANT)==JSV_CONSTANT; }
-bool jsvIsNumeric(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return f>=_JSV_NUMERIC_START && f<=_JSV_NUMERIC_END; }
+HOT_FUNCTION bool jsvIsNumeric(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return f>=_JSV_NUMERIC_START && f<=_JSV_NUMERIC_END; }
 bool jsvIsFunction(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_FUNCTION(f); }
 bool jsvIsFunctionReturn(const JsVar *v) { return v && ((v->flags&JSV_VARTYPEMASK)==JSV_FUNCTION_RETURN); } ///< Is this a function with an implicit 'return' at the start?
 bool jsvIsFunctionParameter(const JsVar *v) { return v && (v->flags&JSV_NATIVE) && jsvIsString(v); }
-bool jsvIsObject(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_OBJECT(f); }
+HOT_FUNCTION bool jsvIsObject(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; return JSV_IS_OBJECT(f); }
 bool jsvIsArray(const JsVar *v) { return v && JSV_IS_ARRAY(v->flags&JSV_VARTYPEMASK); }
 bool jsvIsArrayBuffer(const JsVar *v) { return v && JSV_IS_ARRAYBUFFER(v->flags&JSV_VARTYPEMASK); }
 bool jsvIsArrayBufferName(const JsVar *v) { return v && (v->flags&(JSV_VARTYPEMASK))==JSV_ARRAYBUFFERNAME; }
 bool jsvIsNativeFunction(const JsVar *v) { return v && (v->flags&(JSV_VARTYPEMASK))==JSV_NATIVE_FUNCTION; }
 bool jsvIsUndefined(const JsVar *v) { return v==0; }
-bool jsvIsNull(const JsVar *v) { return v && JSV_IS_NULL(v->flags&JSV_VARTYPEMASK); }
+HOT_FUNCTION bool jsvIsNull(const JsVar *v) { return v && JSV_IS_NULL(v->flags&JSV_VARTYPEMASK); }
 bool jsvIsNullish(const JsVar *v) { return !v || JSV_IS_NULL(v->flags&JSV_VARTYPEMASK); } // jsvIsUndefined(v) || jsvIsNull(v);
 bool jsvIsBasic(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NUMERIC(f) || JSV_IS_STRING(f); } ///< Is this *not* an array/object/etc
-bool jsvIsName(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NAME(f); } ///< NAMEs are what's used to name a variable (it is not the data itself)
+HOT_FUNCTION bool jsvIsName(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NAME(f); } ///< NAMEs are what's used to name a variable (it is not the data itself)
 bool jsvIsBasicName(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return f>=JSV_NAME_STRING_0 && f<=JSV_NAME_STRING_MAX; } ///< Simple NAME that links to a variable via firstChild
 /// Names with values have firstChild set to a value - AND NOT A REFERENCE
-bool jsvIsNameWithValue(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NAME_WITH_VALUE(f); }
+HOT_FUNCTION bool jsvIsNameWithValue(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NAME_WITH_VALUE(f); }
 bool jsvIsNameInt(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK;  return JSV_IS_NAME_INT(f); } ///< Is this a NAME pointing to an Integer value
 bool jsvIsNameIntInt(const JsVar *v) { return v && (v->flags&JSV_VARTYPEMASK)==JSV_NAME_INT_INT; }
 bool jsvIsNameIntBool(const JsVar *v) { return v && (v->flags&JSV_VARTYPEMASK)==JSV_NAME_INT_BOOL; }
 /// What happens when we access a variable that doesn't exist. We get a NAME where the next + previous siblings point to the object that may one day contain them
-bool jsvIsNewChild(const JsVar *v) { return jsvIsName(v) && jsvGetNextSibling(v) && jsvGetNextSibling(v)==jsvGetPrevSibling(v); }
+HOT_FUNCTION bool jsvIsNewChild(const JsVar *v) { return jsvIsName(v) && jsvGetNextSibling(v) && jsvGetNextSibling(v)==jsvGetPrevSibling(v); }
 /// Returns true if v is a getter/setter
-bool jsvIsGetterOrSetter(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; NOT_USED(f); return JSV_IS_GETTER_OR_SETTER(f); }
+HOT_FUNCTION bool jsvIsGetterOrSetter(const JsVar *v) { if (!v) return false; char f = v->flags&JSV_VARTYPEMASK; NOT_USED(f); return JSV_IS_GETTER_OR_SETTER(f); }
 /// Are var.varData.ref.* (excl pad) used for data (so we expect them not to be empty)
 bool jsvIsRefUsedForData(const JsVar *v) {
   // Used for assert - no need to optimise
@@ -175,7 +175,7 @@ bool jsvIsRefUsedForData(const JsVar *v) {
 }
 
 /// Can the given variable be converted into an integer without loss of precision
-bool jsvIsIntegerish(const JsVar *v) {
+HOT_FUNCTION bool jsvIsIntegerish(const JsVar *v) {
   //return jsvIsInt(v) || jsvIsPin(v) || jsvIsBoolean(v) || jsvIsNull(v);
   if (!v) return false;
   char f = v->flags&JSV_VARTYPEMASK;
@@ -200,13 +200,13 @@ bool jsvHasCharacterData(const JsVar *v) {
   return JSV_IS_STRING(f) || JSV_IS_STRING_EXT(f);
 }
 
-bool jsvHasStringExt(const JsVar *v) {
+HOT_FUNCTION bool jsvHasStringExt(const JsVar *v) {
   if (!v) return false;
     char f = v->flags&JSV_VARTYPEMASK;
   return (JSV_IS_STRING(f) || JSV_IS_STRING_EXT(f) || JSV_IS_UNICODE_STRING(f)) && !JSV_IS_NONAPPENDABLE_STRING(f);
 }
 
-bool jsvHasChildren(const JsVar *v) {
+HOT_FUNCTION bool jsvHasChildren(const JsVar *v) {
   if (!v) return false;
   char f = v->flags&JSV_VARTYPEMASK;
   return JSV_IS_FUNCTION(f) || JSV_IS_OBJECT(f) || JSV_IS_ARRAY(f) ||
@@ -214,7 +214,7 @@ bool jsvHasChildren(const JsVar *v) {
 }
 
 /// Is this variable a type that uses firstChild to point to a single Variable (ie. it doesn't have multiple children)
-bool jsvHasSingleChild(const JsVar *v) {
+HOT_FUNCTION bool jsvHasSingleChild(const JsVar *v) {
   if (!v) return false;
   char f = v->flags&JSV_VARTYPEMASK;
   return JSV_IS_ARRAYBUFFER(f) ||
@@ -227,7 +227,7 @@ bool jsvHasSingleChild(const JsVar *v) {
 
 /** Return a pointer - UNSAFE for null refs.
  * This is effectively a Lock without locking! */
-static ALWAYS_INLINE JsVar *jsvGetAddressOf(JsVarRef ref) {
+HOT_FUNCTION static ALWAYS_INLINE JsVar *jsvGetAddressOf(JsVarRef ref) {
   assert(ref);
 #ifdef RESIZABLE_JSVARS
   assert(ref <= jsVarsSize);
@@ -532,7 +532,7 @@ size_t jsvGetMaxCharactersInVar(const JsVar *v) {
 }
 
 /// This is the number of characters a JsVar can contain, NOT string length
-size_t jsvGetCharactersInVar(const JsVar *v) {
+HOT_FUNCTION size_t jsvGetCharactersInVar(const JsVar *v) {
   unsigned int f = v->flags&JSV_VARTYPEMASK;
   if (f == JSV_FLAT_STRING)
     return (size_t)v->varData.integer;
@@ -588,7 +588,7 @@ void jsvSetCharactersInVar(JsVar *v, size_t chars) {
   }
 }
 
-void jsvResetVariable(JsVar *v, JsVarFlags flags) {
+HOT_FUNCTION void jsvResetVariable(JsVar *v, JsVarFlags flags) {
   assert((v->flags&JSV_VARTYPEMASK) == JSV_UNUSED);
   assert(!(flags & JSV_LOCK_MASK));
   // make sure we clear all data and set 'flags'...
@@ -613,7 +613,7 @@ void jsvResetVariable(JsVar *v, JsVarFlags flags) {
   //};
 }
 
-JsVar *jsvNewWithFlags(JsVarFlags flags) {
+HOT_FUNCTION JsVar *jsvNewWithFlags(JsVarFlags flags) {
   if (isMemoryBusy) {
     jsErrorFlags |= JSERR_MEMORY_BUSY;
     return 0;
@@ -708,7 +708,7 @@ void jsvFreePtrStringExt(JsVar* var) {
   jshInterruptOn();
 }
 
-ALWAYS_INLINE void jsvFreePtr(JsVar *var) {
+HOT_FUNCTION ALWAYS_INLINE void jsvFreePtr(JsVar *var) {
   /* To be here, we're not supposed to be part of anything else. If
    * we were, we'd have been freed by jsvGarbageCollect */
   assert((!jsvGetNextSibling(var) && !jsvGetPrevSibling(var)) || // check that next/prevSibling are not set
@@ -820,7 +820,7 @@ ALWAYS_INLINE void jsvFreePtr(JsVar *var) {
 }
 
 /// Get a reference from a var - SAFE for null vars
-JsVarRef jsvGetRef(JsVar *var) {
+HOT_FUNCTION JsVarRef jsvGetRef(JsVar *var) {
   if (!var) return 0;
 #ifdef RESIZABLE_JSVARS
   unsigned int i, c = jsVarsSize>>JSVAR_BLOCK_SHIFT;
@@ -837,7 +837,7 @@ JsVarRef jsvGetRef(JsVar *var) {
 }
 
 /// Lock this reference and return a pointer - UNSAFE for null refs
-JsVar *jsvLock(JsVarRef ref) {
+HOT_FUNCTION JsVar *jsvLock(JsVarRef ref) {
   JsVar *var = jsvGetAddressOf(ref);
   //var->locks++;
   if ((var->flags & JSV_LOCK_MASK)!=JSV_LOCK_MASK) // if we hit the max amount of locks, don't exceed it (see https://github.com/espruino/Espruino/issues/2616)
@@ -852,7 +852,7 @@ JsVar *jsvLockSafe(JsVarRef ref) {
 }
 
 /// Lock this pointer and return a pointer - UNSAFE for null pointer
-JsVar *jsvLockAgain(JsVar *var) {
+HOT_FUNCTION JsVar *jsvLockAgain(JsVar *var) {
   assert(var);
   if ((var->flags & JSV_LOCK_MASK)!=JSV_LOCK_MASK) // if we hit the max amount of locks, don't exceed it (see https://github.com/espruino/Espruino/issues/2616)
     var->flags += JSV_LOCK_ONE;
@@ -866,7 +866,7 @@ JsVar *jsvLockAgainSafe(JsVar *var) {
 
 // CALL ONLY FROM jsvUnlock
 // jsvGetLocks(var) must == 0
-static NO_INLINE void jsvUnLockFreeIfNeeded(JsVar *var) {
+HOT_FUNCTION static NO_INLINE void jsvUnLockFreeIfNeeded(JsVar *var) {
   assert(jsvGetLocks(var) == 0);
   /* if we know we're free, then we can just free this variable right now.
    * Loops of variables are handled by the Garbage Collector.
@@ -881,7 +881,7 @@ static NO_INLINE void jsvUnLockFreeIfNeeded(JsVar *var) {
 /** Unlock this variable - this is SAFE for null variables
  * This version is used so we can ensure that the relatively
  * simple code here gets inlined for jsvUnLock2/etc */
-static ALWAYS_INLINE void jsvUnLockInline(JsVar *var) {
+HOT_FUNCTION static ALWAYS_INLINE void jsvUnLockInline(JsVar *var) {
   if (!var) return;
   assert(jsvGetLocks(var)>0);
   /* Reduce lock count. Since ->flags is volatile
@@ -895,12 +895,12 @@ static ALWAYS_INLINE void jsvUnLockInline(JsVar *var) {
 }
 
 /// Unlock this variable - this is SAFE for null variables
-void jsvUnLock(JsVar *var) {
+HOT_FUNCTION void jsvUnLock(JsVar *var) {
   jsvUnLockInline(var);
 }
 
 /// Unlock 2 variables in one go
-void jsvUnLock2(JsVar *var1, JsVar *var2) {
+HOT_FUNCTION void jsvUnLock2(JsVar *var1, JsVar *var2) {
   jsvUnLockInline(var1);
   jsvUnLockInline(var2);
 }
@@ -924,7 +924,7 @@ NO_INLINE void jsvUnLockMany(unsigned int count, JsVar **vars) {
 }
 
 /// Reference - set this variable as used by something
-JsVar *jsvRef(JsVar *var) {
+HOT_FUNCTION JsVar *jsvRef(JsVar *var) {
   assert(var && jsvHasRef(var));
   if (jsvGetRefs(var) < JSVARREFCOUNT_MAX) // if we hit max refcounts, just keep them - GC will fix it later
     jsvSetRefs(var, (JsVarRefCounter)(jsvGetRefs(var)+1));
@@ -933,7 +933,7 @@ JsVar *jsvRef(JsVar *var) {
 }
 
 /// Unreference - set this variable as not used by anything
-void jsvUnRef(JsVar *var) {
+HOT_FUNCTION void jsvUnRef(JsVar *var) {
   assert(var && jsvGetRefs(var)>0 && jsvHasRef(var));
   JsVarRefCounter refs = jsvGetRefs(var);
   if (refs < JSVARREFCOUNT_MAX) { // if we hit max refcounts, just keep them - GC will fix it later
@@ -957,7 +957,7 @@ JsVarRef jsvRefRef(JsVarRef ref) {
 }
 
 /// Helper fn, Unreference - set this variable as not used by anything
-JsVarRef jsvUnRefRef(JsVarRef ref) {
+HOT_FUNCTION JsVarRef jsvUnRefRef(JsVarRef ref) {
   JsVar *v;
   assert(ref);
   v = jsvLock(ref);
@@ -1170,7 +1170,7 @@ JsVar *jsvNewUTF8StringAndUnLock(JsVar* dataString) {
 
 
 
-JsVar *jsvNewFromInteger(JsVarInt value) {
+HOT_FUNCTION JsVar *jsvNewFromInteger(JsVarInt value) {
   JsVar *var = jsvNewWithFlags(JSV_INTEGER);
   if (!var) return 0; // no memory
   var->varData.integer = value;
@@ -1500,7 +1500,7 @@ const char *jsvGetTypeOf(const JsVar *v) {
 }
 
 /// Return the JsVar, or if it's an object and has a valueOf function, call that
-JsVar *jsvGetValueOf(JsVar *v) {
+HOT_FUNCTION JsVar *jsvGetValueOf(JsVar *v) {
   if (!jsvIsObject(v)) return jsvLockAgainSafe(v);
   JsVar *valueOf = jspGetNamedField(v, "valueOf", false);
   if (!jsvIsFunction(valueOf)) {
@@ -1513,7 +1513,7 @@ JsVar *jsvGetValueOf(JsVar *v) {
 }
 
 /// Return the JsVar, or if it's an object and has a valueOf function, call that
-JsVar *jsvGetValueOfAndUnLock(JsVar *v) {
+HOT_FUNCTION JsVar *jsvGetValueOfAndUnLock(JsVar *v) {
   JsVar *value = jsvGetValueOf(v);
   jsvUnLock(v);
   return value;
@@ -2234,7 +2234,7 @@ bool jsvIsStringNumericStrict(const JsVar *var) {
 }
 
 
-JsVarInt jsvGetInteger(const JsVar *v) {
+HOT_FUNCTION JsVarInt jsvGetInteger(const JsVar *v) {
   if (!v) return 0; // undefined
   /* strtol understands about hex and octal */
   if (jsvIsNull(v)) return 0;
@@ -2291,7 +2291,7 @@ void jsvSetInteger(JsVar *v, JsVarInt value) {
  * * If function, array or object, always true.
  * * If string, true if length of string is greater than 0.
  */
-bool jsvGetBool(const JsVar *v) {
+HOT_FUNCTION bool jsvGetBool(const JsVar *v) {
   if (jsvIsString(v))
     return !jsvIsEmptyString((JsVar*)v);
 #ifndef ESPR_EMBED
@@ -2337,7 +2337,7 @@ JsVarFloat jsvGetFloat(const JsVar *v) {
 }
 
 /// Convert the given variable to a number
-JsVar *jsvAsNumber(JsVar *var) {
+WARM_FUNCTION JsVar *jsvAsNumber(JsVar *var) {
   // stuff that we can just keep
   if (jsvIsInt(var) || jsvIsFloat(var)) return jsvLockAgain(var);
   // stuff that can be converted to an int
@@ -2360,10 +2360,10 @@ JsVar *jsvAsNumber(JsVar *var) {
   return jsvNewFromFloat(jsvGetFloat(var));
 }
 
-JsVar *jsvAsNumberAndUnLock(JsVar *v) { JsVar *n = jsvAsNumber(v); jsvUnLock(v); return n; }
+HOT_FUNCTION JsVar *jsvAsNumberAndUnLock(JsVar *v) { JsVar *n = jsvAsNumber(v); jsvUnLock(v); return n; }
 JsVarInt jsvGetIntegerAndUnLock(JsVar *v) { return _jsvGetIntegerAndUnLock(v); }
 JsVarFloat jsvGetFloatAndUnLock(JsVar *v) { return _jsvGetFloatAndUnLock(v); }
-bool jsvGetBoolAndUnLock(JsVar *v) { return _jsvGetBoolAndUnLock(v); }
+HOT_FUNCTION bool jsvGetBoolAndUnLock(JsVar *v) { return _jsvGetBoolAndUnLock(v); }
 
 
 #ifndef ESPR_NO_GET_SET
@@ -2419,7 +2419,7 @@ void jsvAddGetterOrSetter(JsVar *obj, JsVar *varName, bool isGetter, JsVar *meth
  * stuff like ArrayBuffers, variables that haven't been allocated
  * yet, setters, etc.
  */
-void jsvReplaceWith(JsVar *dst, JsVar *src) {
+WARM_FUNCTION void jsvReplaceWith(JsVar *dst, JsVar *src) {
   // If this is an index in an array buffer, write directly into the array buffer
   if (jsvIsArrayBufferName(dst)) {
     size_t idx = (size_t)jsvGetInteger(dst);
@@ -2596,7 +2596,7 @@ void jsvCheckReferenceError(JsVar *a) {
  * but you can check if it will with jsvIsReferenceError.
  * If a 'getter' needs to be executed, 'parent' is the object that
  * gets used unless a NewChild overwrites it */
-JsVar *jsvSkipNameWithParent(JsVar *a, bool repeat, JsVar *parent) {
+HOT_FUNCTION JsVar *jsvSkipNameWithParent(JsVar *a, bool repeat, JsVar *parent) {
   if (!a) return 0;
   JsVarFlags flags = a->flags&JSV_VARTYPEMASK;
   if (flags==JSV_ARRAYBUFFERNAME/*jsvIsArrayBufferName(a)*/) return jsvArrayBufferGetFromName(a);
@@ -2631,7 +2631,7 @@ JsVar *jsvSkipNameWithParent(JsVar *a, bool repeat, JsVar *parent) {
  * ALWAYS locks - so must unlock what it returns. It MAY
  * return 0. Throws a ReferenceError if variable is not defined,
  * but you can check if it will with jsvIsReferenceError */
-JsVar *jsvSkipName(JsVar *a) {
+HOT_FUNCTION JsVar *jsvSkipName(JsVar *a) {
   return jsvSkipNameWithParent(a, true, 0);
 }
 
@@ -2663,7 +2663,7 @@ JsVar *jsvSkipToLastName(JsVar *a) {
 }
 
 /** Same as jsvSkipName, but ensures that 'a' is unlocked */
-JsVar *jsvSkipNameAndUnLock(JsVar *a) {
+HOT_FUNCTION JsVar *jsvSkipNameAndUnLock(JsVar *a) {
   JsVar *b = jsvSkipName(a);
   jsvUnLock(a);
   return b;
@@ -2996,7 +2996,7 @@ void jsvAddNamedChildAndUnLock(JsVar *parent, JsVar *value, const char *name) {
   jsvUnLock2(jsvAddNamedChild(parent, value, name), value);
 }
 
-JsVar *jsvSetValueOfName(JsVar *name, JsVar *src) {
+HOT_FUNCTION JsVar *jsvSetValueOfName(JsVar *name, JsVar *src) {
   assert(name && jsvIsName(name));
   assert(name!=src); // no infinite loops!
   // all is fine, so replace the existing child...
@@ -3047,7 +3047,7 @@ static ALWAYS_INLINE bool jsvFastPrefixEqual(const char *a, const char *b) {
   return *(const int*)a == *(const int*)b;
 }
 
-JsVar *jsvFindChildFromString(JsVar *parent, const char *name) {
+HOT_FUNCTION JsVar *jsvFindChildFromString(JsVar *parent, const char *name) {
   /* Pull out first 4 bytes, and ensure that everything
    * is 0 padded so that we can do a nice speedy check. */
   char fastCheck[4] = {0,0,0,0};
@@ -3852,7 +3852,7 @@ void jsvArrayInsertBefore(JsVar *arr, JsVar *beforeIndex, JsVar *element) {
 /** Same as jsvMathsOpPtr, but if a or b are a name, skip them
  * and go to what they point to. Also handle the case where
  * they may be objects with valueOf functions. */
-JsVar *jsvMathsOpSkipNames(JsVar *a, JsVar *b, int op) {
+HOT_FUNCTION JsVar *jsvMathsOpSkipNames(JsVar *a, JsVar *b, int op) {
   JsVar *pa = jsvSkipName(a);
   JsVar *pb = jsvSkipName(b);
   JsVar *oa = jsvGetValueOfAndUnLock(pa);
@@ -3892,7 +3892,7 @@ bool jsvMathsOpTypeEqual(JsVar *a, JsVar *b) {
   return eql;
 }
 
-JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
+WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
   // Type equality check
   if (op == LEX_TYPEEQUAL || op == LEX_NTYPEEQUAL) {
     bool eql = jsvMathsOpTypeEqual(a,b);

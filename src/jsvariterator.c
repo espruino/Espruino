@@ -323,7 +323,7 @@ void jsvStringIteratorUpdatePtr(JsvStringIterator *it) {
     it->ptr = 0;
 }
 
-void jsvStringIteratorClone(JsvStringIterator *dstit, JsvStringIterator *it) {
+HOT_FUNCTION void jsvStringIteratorClone(JsvStringIterator *dstit, JsvStringIterator *it) {
   *dstit = *it;
   if (dstit->var) {
     jsvLockAgain(dstit->var);

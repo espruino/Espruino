@@ -107,7 +107,7 @@ void jspeiRemoveScope() {
   }
 }
 
-JsVar *jspeiFindInScopes(const char *name) {
+HOT_FUNCTION JsVar *jspeiFindInScopes(const char *name) {
   if (execInfo.scopesVar) {
     JsVar *it = jsvLockSafe(jsvGetLastChild(execInfo.scopesVar));
     while (it) {
@@ -898,7 +898,7 @@ NO_INLINE JsVar *jspeFunctionCall(JsVar *function, JsVar *functionName, JsVar *t
 }
 
 // Find a variable (or built-in function) based on the current scopes. Returns a NAME
-JsVar *jspGetNamedVariable(const char *tokenName) {
+HOT_FUNCTION JsVar *jspGetNamedVariable(const char *tokenName) {
   JsVar *a = JSP_SHOULD_EXECUTE ? jspeiFindInScopes(tokenName) : 0;
   if (JSP_SHOULD_EXECUTE && !a) {
     // We haven't found the variable, so check and see if it's one of our builtins...
@@ -1061,7 +1061,7 @@ JsVar *jspGetVarNamedField(JsVar *object, JsVar *nameVar, bool returnName) {
   else return jsvSkipNameAndUnLock(child);
 }
 
-NO_INLINE JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
+HOT_FUNCTION NO_INLINE JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
   /* The parent if we're executing a method call */
   JsVar *parent = 0;
 
@@ -1170,7 +1170,7 @@ NO_INLINE JsVar *jspeConstruct(JsVar *func, JsVar *funcName, bool hasArgs) {
   return thisObj;
 }
 
-NO_INLINE JsVar *jspeFactorFunctionCall() {
+HOT_FUNCTION NO_INLINE JsVar *jspeFactorFunctionCall() {
   /* The parent if we're executing a method call */
   bool isConstructor = false;
   if (lex->tk==LEX_R_NEW) {
@@ -1752,7 +1752,7 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
 
 #endif
 
-NO_INLINE JsVar *jspeFactor() {
+WARM_FUNCTION NO_INLINE JsVar *jspeFactor() {
   if (lex->tk==LEX_ID) {
     JsVar *a = jspGetNamedVariable(jslGetTokenValueAsString());
     JSP_ASSERT_MATCH(LEX_ID);
@@ -1884,7 +1884,7 @@ NO_INLINE JsVar *jspeFactor() {
   return 0;
 }
 
-NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
+HOT_FUNCTION NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
   while (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
     int op = lex->tk;
     JSP_ASSERT_MATCH(op);
@@ -1904,7 +1904,7 @@ NO_INLINE JsVar *__jspePostfixExpression(JsVar *a) {
   return a;
 }
 
-NO_INLINE JsVar *jspePostfixExpression() {
+HOT_FUNCTION NO_INLINE JsVar *jspePostfixExpression() {
   JsVar *a;
   // TODO: should be in jspeUnaryExpression
   if (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
@@ -1925,7 +1925,7 @@ NO_INLINE JsVar *jspePostfixExpression() {
   return __jspePostfixExpression(a);
 }
 
-NO_INLINE JsVar *jspeUnaryExpression() {
+HOT_FUNCTION NO_INLINE JsVar *jspeUnaryExpression() {
   if (lex->tk=='!' || lex->tk=='~' || lex->tk=='-' || lex->tk=='+') {
     short tk = lex->tk;
     JSP_ASSERT_MATCH(tk);
@@ -1953,7 +1953,7 @@ NO_INLINE JsVar *jspeUnaryExpression() {
 
 
 // Get the precedence of a BinaryExpression - or return 0 if not one
-unsigned int jspeGetBinaryExpressionPrecedence(int op) {
+HOT_FUNCTION unsigned int jspeGetBinaryExpressionPrecedence(int op) {
   // OPT: 184 bytes for this - ordering doesn't help. 2x 4 bit tables for chars and tokens should be faster and smaller
   switch (op) {
   case LEX_NULLISH:
@@ -1984,7 +1984,7 @@ unsigned int jspeGetBinaryExpressionPrecedence(int op) {
   }
 }
 
-NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
+HOT_FUNCTION NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
   /* This one's a bit strange. Basically all the ops have their own precedence, it's not
    * like & and | share the same precedence. We don't want to recurse for each one,
    * so instead we do this.
@@ -2110,11 +2110,11 @@ NO_INLINE JsVar *__jspeBinaryExpression(JsVar *a, unsigned int lastPrecedence) {
   return a;
 }
 
-JsVar *jspeBinaryExpression() {
+HOT_FUNCTION JsVar *jspeBinaryExpression() {
   return __jspeBinaryExpression(jspeUnaryExpression(),0);
 }
 
-NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
+HOT_FUNCTION NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
   if (lex->tk=='?') {
     JSP_ASSERT_MATCH('?');
     if (!JSP_SHOULD_EXECUTE) {
@@ -2145,11 +2145,11 @@ NO_INLINE JsVar *__jspeConditionalExpression(JsVar *lhs) {
   return lhs;
 }
 
-JsVar *jspeConditionalExpression() {
+HOT_FUNCTION JsVar *jspeConditionalExpression() {
   return __jspeConditionalExpression(jspeBinaryExpression());
 }
 
-NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
+WARM_FUNCTION NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
   if (lex->tk=='=' || lex->tk==LEX_PLUSEQUAL || lex->tk==LEX_MINUSEQUAL ||
       lex->tk==LEX_MULEQUAL || lex->tk==LEX_DIVEQUAL || lex->tk==LEX_MODEQUAL ||
       lex->tk==LEX_ANDEQUAL || lex->tk==LEX_OREQUAL ||
@@ -2212,12 +2212,12 @@ NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
 }
 
 
-JsVar *jspeAssignmentExpression() {
+HOT_FUNCTION JsVar *jspeAssignmentExpression() {
   return __jspeAssignmentExpression(jspeConditionalExpression());
 }
 
 // ',' is allowed to add multiple expressions, this is not allowed in jspeAssignmentExpression
-NO_INLINE JsVar *jspeExpression() {
+HOT_FUNCTION NO_INLINE JsVar *jspeExpression() {
   while (!JSP_SHOULDNT_PARSE) {
     JsVar *a = jspeAssignmentExpression();
     if (lex->tk!=',') return a;
@@ -2303,7 +2303,7 @@ NO_INLINE void jspeBlock() {
   return;
 }
 
-NO_INLINE JsVar *jspeBlockOrStatement() {
+HOT_FUNCTION NO_INLINE JsVar *jspeBlockOrStatement() {
   if (lex->tk=='{') {
     jspeBlock();
     return 0;
@@ -2501,7 +2501,7 @@ NO_INLINE JsVar *jspeStatementSwitch() {
 }
 
 // Check whether we received a break/continue while parsing previously. Return true if we had a 'break'
-static NO_INLINE bool jspeCheckBreakContinue() {
+HOT_FUNCTION static NO_INLINE bool jspeCheckBreakContinue() {
   if (execInfo.execute & EXEC_CONTINUE)
     execInfo.execute = (execInfo.execute & (JsExecFlags)~EXEC_RUN_MASK) | EXEC_YES;
   else if (execInfo.execute & EXEC_BREAK) {
@@ -2609,7 +2609,7 @@ NO_INLINE JsVar *jspGetBuiltinPrototype(JsVar *obj) {
   return 0;
 }
 
-NO_INLINE JsVar *jspeStatementFor() {
+WARM_FUNCTION NO_INLINE JsVar *jspeStatementFor() {
   JSP_ASSERT_MATCH(LEX_R_FOR);
   JSP_MATCH('(');
   bool wasInLoop = (execInfo.execute&EXEC_IN_LOOP)!=0;
@@ -2967,7 +2967,7 @@ NO_INLINE JsVar *jspeStatementFunctionDecl(bool isClass) {
   return funcName;
 }
 
-NO_INLINE JsVar *jspeStatement() {
+WARM_FUNCTION NO_INLINE JsVar *jspeStatement() {
   if (execInfo.execute&(EXEC_RUN_INTERRUPT_JS
 #ifdef USE_DEBUGGER
     |EXEC_DEBUGGER_NEXT_LINE

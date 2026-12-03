@@ -56,13 +56,13 @@ void jslCharPosNew(JslCharPos *dstpos, JsVar *src, size_t tokenStart) {
 }
 
 /// Return the next character (do not move to the next character)
-static JSLEX_INLINE char jslNextCh() {
+HOT_FUNCTION static JSLEX_INLINE char jslNextCh() {
   assert(lex->it.ptr || lex->it.charIdx==0);
   return (char)(lex->it.ptr ? READ_FLASH_UINT8(&lex->it.ptr[lex->it.charIdx]) : 0);
 }
 
 /// Move on to the next character
-static void NO_INLINE jslGetNextCh() {
+HOT_FUNCTION static void NO_INLINE jslGetNextCh() {
   lex->currCh = jslNextCh();
   /* The iterator keeps the block it's currently in locked. This matters:
    * only lex->sourceVar (the first block) is locked otherwise, and
@@ -71,7 +71,7 @@ static void NO_INLINE jslGetNextCh() {
   jsvStringIteratorNextInline(&lex->it);
 }
 
-static JSLEX_INLINE void jslTokenAppendChar(char ch) {
+HOT_FUNCTION static JSLEX_INLINE void jslTokenAppendChar(char ch) {
   /* Add character to buffer but check it isn't too big.
    * Also Leave ONE character at the end for null termination */
   if (lex->tokenl < JSLEX_MAX_TOKEN_LENGTH-1) {
@@ -80,7 +80,7 @@ static JSLEX_INLINE void jslTokenAppendChar(char ch) {
 }
 
 // Check if a token matches (IGNORING FIRST CHAR)
-static bool jslCheckToken(const char *token, short int tokenId) {
+HOT_FUNCTION static bool jslCheckToken(const char *token, short int tokenId) {
   int i;
   token--; // because we add 1 in for loop
   for (i=1;i<lex->tokenl;i++) {
@@ -259,7 +259,7 @@ const jslJumpTableEnum jslJumpTable[jslJumpTableEnd+2] = {
 };
 
 // handle a single char
-static JSLEX_INLINE void jslSingleChar() {
+HOT_FUNCTION static JSLEX_INLINE void jslSingleChar() {
   lex->tk = (unsigned char)lex->currCh;
   jslGetNextCh();
 }
@@ -596,7 +596,7 @@ static void jslGetRawString() {
   jslGetNextCh(); // ensure we're all set up with next char (might be able to optimise slightly, but this is safe)
 }
 
-void jslGetNextToken() {
+HOT_FUNCTION void jslGetNextToken() {
   int lastToken = lex->tk;
   lex->tk = LEX_EOF;
   lex->tokenl = 0; // clear token string
@@ -951,7 +951,7 @@ void jslSeekTo(size_t seekToChar) {
   jslPreload();
 }
 
-void jslSeekToP(JslCharPos *seekToChar) {
+HOT_FUNCTION void jslSeekToP(JslCharPos *seekToChar) {
   jsvStringIteratorFree(&lex->it);
   jsvStringIteratorClone(&lex->it, &seekToChar->it);
   lex->currCh = seekToChar->currCh;
@@ -1105,7 +1105,7 @@ void jslGetTokenString(char *str, size_t len) {
     jslTokenAsString(lex->tk, str, len);
 }
 
-char *jslGetTokenValueAsString() {
+HOT_FUNCTION char *jslGetTokenValueAsString() {
   if (lex->tokenl==0 && lex->tokenValue) // in case we didn't store the string
     lex->tokenl = (unsigned char)jsvGetString(lex->tokenValue, lex->token, JSLEX_MAX_TOKEN_LENGTH);
   else
@@ -1127,7 +1127,7 @@ size_t jslGetTokenLength() {
   return (size_t)lex->tokenl;
 }
 
-JsVar *jslGetTokenValueAsVar() {
+HOT_FUNCTION JsVar *jslGetTokenValueAsVar() {
   if (lex->tokenValue) {
     return jsvLockAgain(lex->tokenValue);
   } else if (lex->tk == LEX_INT) {

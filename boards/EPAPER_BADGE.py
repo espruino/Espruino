@@ -28,7 +28,7 @@ info = {
  'io_buffer_size'           : 2048, # How big is the input buffer (in bytes). Default on nRF52 is 1024
  'binary_name'              : 'espruino_%v_epaper_badge.bin',
  'build' : {
-   'optimizeflags' : '-Og',
+   'optimizeflags' : '-Os',
    'libraries' : [
      'ESP32',
      'NET',

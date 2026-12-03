@@ -69,7 +69,7 @@ $(CMAKEFILE):
 	@echo ")" >> $(CMAKEFILE)
 	@echo "target_compile_options(\$${COMPONENT_LIB} PUBLIC -DESP_IDF_VERSION_MAJOR=5)" >> $(CMAKEFILE)
 	@echo "target_compile_options(\$${COMPONENT_LIB} PUBLIC $(DEFINES))" >> $(CMAKEFILE)
-	@echo "target_compile_options(\$${COMPONENT_LIB} PUBLIC -Og -fno-strict-aliasing -ffunction-sections -fdata-sections -fstrict-volatile-bitfields -fgnu89-inline -nostdlib -MMD -MP -Wno-enum-compare)" >> $(CMAKEFILE)
+	@echo "target_compile_options(\$${COMPONENT_LIB} PUBLIC $(OPTIMIZEFLAGS) -fno-strict-aliasing -ffunction-sections -fdata-sections -fstrict-volatile-bitfields -fgnu89-inline -nostdlib -MMD -MP -Wno-enum-compare)" >> $(CMAKEFILE)
 	@echo "target_compile_options(\$${COMPONENT_LIB} PRIVATE -Wno-pointer-sign)" >> $(CMAKEFILE)
 	@echo "target_compile_options(\$${COMPONENT_LIB} PRIVATE -Wno-implicit-int)" >> $(CMAKEFILE)
 	@echo "target_compile_options(\$${COMPONENT_LIB} PRIVATE -Wno-maybe-uninitialized)" >> $(CMAKEFILE)

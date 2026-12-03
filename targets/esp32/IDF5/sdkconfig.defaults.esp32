@@ -23,3 +23,18 @@ CONFIG_SPIRAM_USE_MALLOC=y
 # Mandatory hardware patch for original ESP32 WROVER series:
 CONFIG_SPIRAM_MEMTEST=y
 CONFIG_SPIRAM_CACHE_WORKAROUND=y
+
+# Free IRAM for Espruino's HOT_FUNCTIONs. These libc functions are only put in IRAM
+# so they can be called while the flash cache is disabled, which we don't need.
+CONFIG_SPIRAM_CACHE_LIBNUMPARSER_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBIO_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBTIME_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBRAND_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBENV_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBFILE_IN_IRAM=n
+CONFIG_SPIRAM_CACHE_LIBMISC_IN_IRAM=n
+
+# 80MHz flash and PSRAM (default is 40MHz). Code not in IRAM and JsVars in PSRAM are
+# accessed via the cache, so this makes a big difference to execution speed.
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_SPIRAM_SPEED_80M=y

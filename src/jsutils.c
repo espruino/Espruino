@@ -130,7 +130,7 @@ const char *escapeCharacter(int ch, int nextCh, bool jsonStyle) {
 }
 
 /** Parse radix prefixes, or return 0 */
-NO_INLINE int getRadix(const char **s) {
+WARM_FUNCTION NO_INLINE int getRadix(const char **s) {
   int radix = 10;
   if (**s == '0') {
     radix = 8;
@@ -160,7 +160,7 @@ NO_INLINE int getRadix(const char **s) {
 }
 
 // Convert a character to the hexadecimal equivalent (or -1)
-int chtod(char ch) {
+HOT_FUNCTION int chtod(char ch) {
   if (ch >= '0' && ch <= '9')
     return ch - '0';
   else if (ch >= 'a' && ch <= 'z')
@@ -179,7 +179,7 @@ int hexToByte(char hi, char lo) {
 }
 
 /* convert a number in the given radix to an int */
-long long stringToIntWithRadix(const char *s,
+HOT_FUNCTION long long stringToIntWithRadix(const char *s,
                int forceRadix, //!< if radix=0, autodetect. if radix
                bool *hasError, //!< If nonzero, set to whether there was an error or not
                const char **endOfInteger //!<  If nonzero, this is set to the point at which the integer finished in the string

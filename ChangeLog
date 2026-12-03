@@ -75,6 +75,7 @@
             Ensure `parseFloat("e")==NaN`
             Fix `jsvIteratorSetValue` typo that made array writes substantially slower
             Improve Array.fill speed on typed arrays (by not rewinding after each write)
+            ESP32: 3x JS Speed Improvement by marking 'hot' functions so they stay in IRAM
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
