@@ -1061,7 +1061,7 @@ JsVar *jspGetVarNamedField(JsVar *object, JsVar *nameVar, bool returnName) {
   else return jsvSkipNameAndUnLock(child);
 }
 
-HOT_FUNCTION NO_INLINE JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
+static HOT_FUNCTION NO_INLINE JsVar *_jspeFactorMember(JsVar *a, JsVar **parentResult) {
   /* The parent if we're executing a method call */
   JsVar *parent = 0;
 
@@ -1136,6 +1136,13 @@ HOT_FUNCTION NO_INLINE JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
 
   if (parentResult) *parentResult = parent;
   else jsvUnLock(parent);
+  return a;
+}
+
+HOT_FUNCTION JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
+  // Usually there's no member access, so avoid the stack frame jspeFactorMemberLoop needs
+  if (lex->tk=='.' || lex->tk=='[') return _jspeFactorMember(a, parentResult);
+  if (parentResult) *parentResult = 0;
   return a;
 }
 
