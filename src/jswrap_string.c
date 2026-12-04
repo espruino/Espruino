@@ -651,25 +651,36 @@ JsVar *jswrap_string_split(JsVar *parent, JsVar *split) {
 #endif
 
   split = jsvAsString(split);
-
-  int idx, last = 0;
-  int splitlen = jsvIsUndefined(split) ? 0 : (int)jsvGetStringLength(split);
-  int l = (int)jsvGetStringLength(parent) + 1 - splitlen;
-
-  for (idx=0;idx<=l;idx++) {
-    if (splitlen==0 && idx==0) continue; // special case for where split string is ""
-    if (idx==l || splitlen==0 || jsvCompareString(parent, split, (size_t)idx, 0, false, true)==0) {
-      if (idx==l) {
-        idx=l+splitlen; // if the last element, do to the end of the string
-        if (splitlen==0) break;
+  int splitlen = (int)jsvGetStringLength(split);
+  /* Go through the string once with one iterator (rather than searching from the start
+   * at each character), comparing a copy of it with 'split'. Positions are byte indices. */
+  size_t last = 0;
+  JsvStringIterator it;
+  jsvStringIteratorNewUTF8(&it, parent, 0);
+  while (jsvStringIteratorHasChar(&it)) {
+    size_t idx = jsvStringIteratorGetIndex(&it);
+    bool match;
+    if (splitlen) {
+      JsvStringIterator itclone;
+      jsvStringIteratorClone(&itclone, &it);
+      match = jsvCompareStringIt(&itclone, split, 0, false, true)==0;
+      jsvStringIteratorFree(&itclone);
+    } else match = idx>0; // split("") splits before every character but the first
+    if (match) { // add the part before the match
+      jsvArrayPushAndUnLock(array, jsvNewFromStringVar(parent, last, idx-last));
+      last = idx;
+      if (splitlen) { // skip over 'split'
+        for (int i=0;i<splitlen;i++) jsvStringIteratorNextUTF8(&it);
+        last = jsvStringIteratorGetIndex(&it);
+        continue;
       }
-
-      JsVar *part = jsvNewFromStringVar(parent, (size_t)jsvConvertFromUTF8Index(parent, last), (size_t)(jsvConvertFromUTF8Index(parent, idx)-jsvConvertFromUTF8Index(parent, last)));
-      if (!part) break; // out of memory
-      jsvArrayPushAndUnLock(array, part);
-      last = idx+splitlen;
     }
+    jsvStringIteratorNextUTF8(&it);
   }
+  size_t idx = jsvStringIteratorGetIndex(&it);
+  jsvStringIteratorFree(&it);
+  if (splitlen || last<idx) // add the rest (unless it's split("") and there's nothing left)
+    jsvArrayPushAndUnLock(array, jsvNewFromStringVar(parent, last, idx-last));
   jsvUnLock(split);
   return array;
 }
