@@ -250,11 +250,58 @@ unsigned int jsvIterateCallbackToBytes(JsVar *var, unsigned char *data, unsigned
 
 // --------------------------------------------------------------------------------------------
 
+#ifdef SPIFLASH_BASE
+// For 'Flash Strings' only - loads each block from flash memory as required
+static void jsvStringIteratorLoadFlashString(JsvStringIterator *it) {
+  it->varIndex += it->charIdx;
+  it->charIdx = 0;
+  uint32_t l = (uint32_t)it->var->varData.nativeStr.len;
+  if (it->varIndex >= l) {
+    it->ptr = 0; // past end of string
+    it->charsInVar = 0;
+  } else {
+    it->charsInVar = l - it->varIndex;
+    if (it->charsInVar > sizeof(it->flashStringBuffer))
+      it->charsInVar = sizeof(it->flashStringBuffer);
+    jshFlashRead(it->flashStringBuffer, (uint32_t)it->varIndex+(uint32_t)(size_t)it->var->varData.nativeStr.ptr, (uint32_t)it->charsInVar);
+    it->ptr = (char*)it->flashStringBuffer;
+  }
+}
+#endif
+
+/* Ensures that the correct JsVar is loaded with data for the Iterator, moving through as many
+ * blocks as needed for charIdx. Not inlined (so the common case of not changing block stays small
+ * where jsvStringIteratorNextInline is used) but it loops, so seeking through many blocks
+ * (eg. jsvStringIteratorCatchUp) only sets up one stack frame. ONLY FOR INTERNAL USE */
+HOT_FUNCTION NO_INLINE void jsvStringIteratorLoad(JsvStringIterator *it) {
+  do {
+    it->charIdx -= it->charsInVar;
+    it->varIndex += it->charsInVar;
+#ifdef SPIFLASH_BASE
+    if (jsvIsFlashString(it->var))
+      return jsvStringIteratorLoadFlashString(it);
+#endif
+    if (it->var && jsvGetLastChild(it->var)) {
+      JsVar *next = jsvLock(jsvGetLastChild(it->var));
+      jsvUnLock(it->var);
+      it->var = next;
+      it->ptr = &next->varData.str[0];
+      it->charsInVar = jsvGetCharactersInVar(it->var);
+    } else {
+      jsvUnLock(it->var);
+      it->var = 0;
+      it->ptr = 0;
+      it->charsInVar = 0;
+      it->varIndex += it->charIdx;
+      it->charIdx = 0;
+    }
+  } while (it->charIdx>0 && it->charIdx >= it->charsInVar);
+}
+
 // If charIdx doesn't fit in the current stringext, go forward along the string
 static void jsvStringIteratorCatchUp(JsvStringIterator *it) {
-  while (it->charIdx>0 && it->charIdx >= it->charsInVar) {
-    jsvStringIteratorLoadInline(it);
-  }
+  if (it->charIdx>0 && it->charIdx >= it->charsInVar)
+    jsvStringIteratorLoad(it);
 }
 
 void jsvStringIteratorNew(JsvStringIterator *it, JsVar *str, size_t startIdx) {

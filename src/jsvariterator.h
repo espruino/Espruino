@@ -126,54 +126,14 @@ void jsvStringIteratorNextUTF8(JsvStringIterator *it);
 /// Returns a pointer to the next block of data and its length, and moves on to the data after
 void jsvStringIteratorGetPtrAndNext(JsvStringIterator *it, unsigned char **data, unsigned int *len);
 
-#ifdef SPIFLASH_BASE
-// For 'Flash Strings' only - loads each block from flash memory as required
-static void jsvStringIteratorLoadFlashString(JsvStringIterator *it) {
-  it->varIndex += it->charIdx;
-  it->charIdx = 0;
-  uint32_t l = (uint32_t)it->var->varData.nativeStr.len;
-  if (it->varIndex >= l) {
-    it->ptr = 0; // past end of string
-    it->charsInVar = 0;
-  } else {
-    it->charsInVar = l - it->varIndex;
-    if (it->charsInVar > sizeof(it->flashStringBuffer))
-      it->charsInVar = sizeof(it->flashStringBuffer);
-    jshFlashRead(it->flashStringBuffer, (uint32_t)it->varIndex+(uint32_t)(size_t)it->var->varData.nativeStr.ptr, (uint32_t)it->charsInVar);
-    it->ptr = (char*)it->flashStringBuffer;
-  }
-}
-#endif
-
-/// Ensures that the correct JsVar is loaded with data for the Iterator. ONLY FOR INTERNAL USE
-static ALWAYS_INLINE void jsvStringIteratorLoadInline(JsvStringIterator *it) {
-  it->charIdx -= it->charsInVar;
-  it->varIndex += it->charsInVar;
-#ifdef SPIFLASH_BASE
-  if (jsvIsFlashString(it->var))
-    return jsvStringIteratorLoadFlashString(it);
-#endif
-  if (it->var && jsvGetLastChild(it->var)) {
-    JsVar *next = jsvLock(jsvGetLastChild(it->var));
-    jsvUnLock(it->var);
-    it->var = next;
-    it->ptr = &next->varData.str[0];
-    it->charsInVar = jsvGetCharactersInVar(it->var);
-  } else {
-    jsvUnLock(it->var);
-    it->var = 0;
-    it->ptr = 0;
-    it->charsInVar = 0;
-    it->varIndex += it->charIdx;
-    it->charIdx = 0;
-  }
-}
+/// Ensures that the correct JsVar is loaded with data for the Iterator (called when charIdx>=charsInVar). ONLY FOR INTERNAL USE
+void jsvStringIteratorLoad(JsvStringIterator *it);
 
 /// Move to next character (this one is inlined where speed is needed)
 static ALWAYS_INLINE void jsvStringIteratorNextInline(JsvStringIterator *it) {
   it->charIdx++;
   if (it->charIdx >= it->charsInVar) {
-    jsvStringIteratorLoadInline(it);
+    jsvStringIteratorLoad(it); // not inlined - only needed when moving to the next block, so the common path stays small
   }
 }
 
