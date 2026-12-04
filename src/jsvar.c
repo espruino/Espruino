@@ -591,26 +591,11 @@ void jsvSetCharactersInVar(JsVar *v, size_t chars) {
 HOT_FUNCTION void jsvResetVariable(JsVar *v, JsVarFlags flags) {
   assert((v->flags&JSV_VARTYPEMASK) == JSV_UNUSED);
   assert(!(flags & JSV_LOCK_MASK));
-  // make sure we clear all data and set 'flags'...
-  // Force a proper zeroing of all data. We don't use memset because that'd create a function call.
-  // This DOES NOT generate STR instructions - it's just a tight loop with STRB, but that seems faster.
-  // See below...
-  unsigned int i;
-  if ((sizeof(JsVar)&3) == 0) {
-    for (i=0;i<sizeof(JsVar)/sizeof(uint32_t);i++)
-      ((uint32_t*)v)[i] = 0;
-  } else { // just fall back to bytes and hope it's smart enough
-    for (i=0;i<sizeof(JsVar);i++)
-      ((uint8_t*)v)[i] = 0;
-  }
+  // Zero all data, then set 'flags'. Assigning just varData (not the whole JsVar,
+  // whose 'flags' is volatile) lets GCC emit a few inline stores. Byte or word loops,
+  // or assigning the whole JsVar, get turned into a call to memset, which is slower.
+  v->varData = (JsVarData){0};
   v->flags = flags | JSV_LOCK_ONE;
-  // This code really *should* be faster as it really does just
-  // create a handful of stores and the ARM assembly looks great.
-  // Somehow it's slower though!
-  //  *v = (JsVar) {
-  //  .varData = { },
-  //  .flags = flags | JSV_LOCK_ONE
-  //};
 }
 
 HOT_FUNCTION JsVar *jsvNewWithFlags(JsVarFlags flags) {
@@ -708,7 +693,7 @@ void jsvFreePtrStringExt(JsVar* var) {
   jshInterruptOn();
 }
 
-HOT_FUNCTION ALWAYS_INLINE void jsvFreePtr(JsVar *var) {
+HOT_FUNCTION NO_INLINE void jsvFreePtr(JsVar *var) {
   /* To be here, we're not supposed to be part of anything else. If
    * we were, we'd have been freed by jsvGarbageCollect */
   assert((!jsvGetNextSibling(var) && !jsvGetPrevSibling(var)) || // check that next/prevSibling are not set
@@ -870,10 +855,13 @@ HOT_FUNCTION static NO_INLINE void jsvUnLockFreeIfNeeded(JsVar *var) {
   assert(jsvGetLocks(var) == 0);
   /* if we know we're free, then we can just free this variable right now.
    * Loops of variables are handled by the Garbage Collector.
-   * Note: we checked locks already in jsvUnLock as it is fastest to check */
+   * Note: we checked locks already in jsvUnLock as it is fastest to check.
+   * Checks are done inline (not with jsvHasRef) so this needs no stack frame
+   * in the common case where we don't free, and jsvFreePtr is a tail call. */
+  unsigned int f = var->flags&JSV_VARTYPEMASK;
   if (jsvGetRefs(var) == 0 &&
-      jsvHasRef(var) &&
-      (var->flags&JSV_VARTYPEMASK)!=JSV_UNUSED) { // we might be in an IRQ now, with GC in the main thread. If so, don't free!
+      !JSV_IS_STRING_EXT(f) && // jsvHasRef
+      f!=JSV_UNUSED) { // we might be in an IRQ now, with GC in the main thread. If so, don't free!
     jsvFreePtr(var);
   }
 }
@@ -2235,11 +2223,9 @@ bool jsvIsStringNumericStrict(const JsVar *var) {
 
 
 HOT_FUNCTION JsVarInt jsvGetInteger(const JsVar *v) {
-  if (!v) return 0; // undefined
-  /* strtol understands about hex and octal */
-  if (jsvIsNull(v)) return 0;
-  if (jsvIsUndefined(v)) return 0;
+  // check most common case first. Integerish includes null (value 0, as in jsvGetFloat)
   if (jsvIsIntegerish(v) || jsvIsArrayBufferName(v)) return v->varData.integer;
+  if (!v) return 0; // undefined
   if (jsvIsArray(v) || jsvIsArrayBuffer(v)) {
     JsVarInt l = jsvGetLength((JsVar *)v);
     if (l==0) return 0; // 0 length, return 0
@@ -2602,10 +2588,10 @@ HOT_FUNCTION JsVar *jsvSkipNameWithParent(JsVar *a, bool repeat, JsVar *parent) 
   if (flags==JSV_ARRAYBUFFERNAME/*jsvIsArrayBufferName(a)*/) return jsvArrayBufferGetFromName(a);
   if (JSV_IS_NAME_INT(flags)/*jsvIsNameInt(a)*/) return jsvNewFromInteger((JsVarInt)jsvGetFirstChildSigned(a));
   if (flags==JSV_NAME_INT_BOOL/*jsvIsNameIntBool(a)*/) return jsvNewFromBool(jsvGetFirstChild(a)!=0);
-  JsVar *pa = jsvLockAgain(a);
+  JsVar *pa = a; // 'a' is locked by the caller, so only lock what we move on to
   while (JSV_IS_NAME(flags)) {
     JsVarRef n = jsvGetFirstChild(pa);
-    jsvUnLock(pa);
+    if (pa!=a) jsvUnLock(pa);
     if (!n) {
       // check here as it's less likely we get here (=faster)
       if (pa==a) jsvCheckReferenceError(a);
@@ -2616,6 +2602,7 @@ HOT_FUNCTION JsVar *jsvSkipNameWithParent(JsVar *a, bool repeat, JsVar *parent) 
     assert(pa!=a);
     if (!repeat) break;
   }
+  if (pa==a) jsvLockAgain(pa); // not a name, so we return 'a' itself
 #ifndef ESPR_NO_GET_SET
   if (jsvIsGetterOrSetter(pa)) {
     JsVar *getterParent = jsvIsNewChild(a)?jsvLock(jsvGetNextSibling(a)):0;
@@ -3051,25 +3038,16 @@ HOT_FUNCTION JsVar *jsvFindChildFromString(JsVar *parent, const char *name) {
   /* Pull out first 4 bytes, and ensure that everything
    * is 0 padded so that we can do a nice speedy check. */
   char fastCheck[4] = {0,0,0,0};
+  size_t charsInName = 0;
+  while (charsInName<4 && name[charsInName]) {
+    fastCheck[charsInName] = name[charsInName];
+    charsInName++;
+  }
 #ifdef SAVE_ON_FLASH // if saving flash, don't include this optimisation
   const bool superFastCheck = false;
 #else
-  bool superFastCheck = true;
+  bool superFastCheck = !name[charsInName]; // 4 or less chars
 #endif
-  fastCheck[0] = name[0];
-  if (name[0]) {
-    fastCheck[1] = name[1];
-    if (name[1]) {
-      fastCheck[2] = name[2];
-      if (name[2]) {
-        fastCheck[3] = name[3];
-#ifndef SAVE_ON_FLASH
-        if (name[3])
-          superFastCheck = name[4]==0; // 4 or less chars
-#endif
-      }
-    }
-  }
 
   assert(jsvHasChildren(parent));
   JsVarRef childref = jsvGetFirstChild(parent);
@@ -3085,9 +3063,6 @@ HOT_FUNCTION JsVar *jsvFindChildFromString(JsVar *parent, const char *name) {
       childref = jsvGetNextSibling(child);
     }
   } else { // 4 or less chars, so if 4 chars match, there is no StringExt + length matches, then we're good without jsvIsStringEqual
-    size_t charsInName = 0;
-    while (name[charsInName])
-      charsInName++;
     while (childref) {
       JsVar *child = jsvGetAddressOf(childref);
       if (jsvFastPrefixEqual(fastCheck, child->varData.str) &&
