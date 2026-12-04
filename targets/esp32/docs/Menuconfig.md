@@ -1,4 +1,6 @@
 # make menuconfig
+Note: this describes the old ESP-IDF 3 build. With ESP-IDF 5.5.3 the settings are in `targets/esp32/IDF5/sdkconfig.defaults*`.
+
 Within the template project that builds the ESP-IDF environment, there is a
 configuration file called `sdkconfig`.  While this file can be edited by hand
 there is an elegant full screen text based user interface for editing.  We can

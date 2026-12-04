@@ -32,10 +32,10 @@ The `ESP32.py` file describes the flasg details in a section called `saved_code`
 
 ```
 'saved_code' : {
-  'address' : 0x100000,
+  'address' : 0x320000,
   'page_size' : 4096,
-  'pages' : 16,
-  'flash_available' : 960, # firmware can be up to this size
+  'pages' : 224, # 896kb - see targets/esp32/IDF5/partitions.csv
+  'flash_available' : 1344, # firmware can be up to this size
 }
 ```
 

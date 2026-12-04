@@ -1,5 +1,7 @@
 #Notes on the development of Espruino for ESP32
 
+Note: this describes the old ESP-IDF 3 build. For the current build (ESP-IDF 5.5.3) see `targets/esp32/IDF5/README.md`; the partition table is `targets/esp32/IDF5/partitions.csv`.
+
 The simple way to get your own development area is to follow https://github.com/espruino/EspruinoBuildTools/tree/master/esp32
 Wilberforce created a lot of helpful tools, which are also used for build with Travis 
 
