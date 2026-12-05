@@ -24,6 +24,10 @@ else
 	endif
 endif
 
+ifneq ($(filter-out qio dio,$(FLASH_MODE)),)
+$(error FLASH_MODE must be qio or dio, got '$(FLASH_MODE)')
+endif
+
 $(CMAKEFILE):
 	@echo "MAKE CMAKEFILE"
 	@echo "INCLUDE_WITHOUT_GEN: $(INCLUDE_WITHOUT_GEN)"
@@ -84,6 +88,9 @@ $(CMAKEFILE):
 $(PROJ_NAME).bin: $(CMAKEFILE) $(PLATFORM_CONFIG_FILE) $(PININFOFILE).h $(PININFOFILE).c $(WRAPPERFILE)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/sdkconfig.defaults $(BINDIR)
 	$(Q)cat ${ROOT}/targets/esp32/IDF5/${SDKCONFIG} >> $(BINDIR)/sdkconfig.defaults
+ifeq ($(FLASH_MODE),qio)
+	$(Q)echo "CONFIG_ESPTOOLPY_FLASHMODE_QIO=y" >> $(BINDIR)/sdkconfig.defaults
+endif
 	##$(Q)cp ${ROOT}/targets/esp32/IDF5/${SDKCONFIG} $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/CMakeLists.txt $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/partitions.csv $(BINDIR)

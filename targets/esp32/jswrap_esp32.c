@@ -418,6 +418,19 @@ void jswrap_ESP32_lightSleep(JsVarInt ms) {
 }
 
 
+// prep defined on CONFIG_ESPTOOLPY_FLASHMODE_XX 
+#if defined(CONFIG_ESPTOOLPY_FLASHMODE_QIO)
+#define ESP32_FLASH_MODE "qio"
+#elif defined(CONFIG_ESPTOOLPY_FLASHMODE_QOUT)
+#define ESP32_FLASH_MODE "qout"
+#elif defined(CONFIG_ESPTOOLPY_FLASHMODE_DIO)
+#define ESP32_FLASH_MODE "dio"
+#elif defined(CONFIG_ESPTOOLPY_FLASHMODE_DOUT)
+#define ESP32_FLASH_MODE "dout"
+#else
+#define ESP32_FLASH_MODE "unknown"
+#endif
+
 /*JSON{
   "type"     : "staticmethod",
   "class"    : "ESP32",
@@ -441,6 +454,8 @@ following fields:
 * `flashSize` - Total physical flash chip capacity in bytes
 * `embeddedFlash` - True if flash memory is embedded within the SoC die
 * `largestBlock` - Maximum block size that can be allocated (due to fragmentation)
+* `flashMode` - SPI flash mode the firmware was built for (e.g. `qio`, `dio`)
+* `flashFreq` - SPI flash frequency the firmware was built for (e.g. `80m`, `40m`)
 
 ```
 var s = ESP32.getState();
@@ -480,6 +495,8 @@ JsVar *jswrap_ESP32_getState() {
   jsvObjectSetIntChild(esp32State, "flashSize", flash_size);
   jsvObjectSetBoolChild(esp32State, "embeddedFlash", is_emb_flash);
   jsvObjectSetIntChild(esp32State, "largestBlock", heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+  jsvObjectSetStringChild(esp32State, "flashMode", ESP32_FLASH_MODE);
+  jsvObjectSetStringChild(esp32State, "flashFreq", CONFIG_ESPTOOLPY_FLASHFREQ);
   return esp32State;
 } // End of jswrap_ESP32_getState
 
