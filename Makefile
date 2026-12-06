@@ -160,7 +160,7 @@ BASEADDRESS=0x08000000
 
 ifeq ($(BOARD),)
  # Try and guess board names
- ifneq ($(shell grep Raspbian /etc/os-release),)
+ ifneq ($(shell grep -s Raspbian /etc/os-release),)
   BOARD=RASPBERRYPI # just a guess
  else ifeq ($(shell uname -n),beaglebone)
   BOARD=BEAGLEBONE
@@ -702,7 +702,17 @@ endif
 
 ifeq ($(USE_JIT),1)
   DEFINES += -DESPR_JIT
-  SOURCES += src/jsjit.c src/jsjitc.c
+  SOURCES += src/jsjit.c
+  ifneq ($(filter $(CHIP),ESP32 ESP32S3),)
+    DEFINES += -DESPR_JIT_XTENSA
+    SOURCES += targets/esp32/jsjitc_xtensa.c
+  else ifeq ($(CHIP),ESP32C3)
+    DEFINES += -DESPR_JIT_RISCV
+    SOURCES += targets/esp32/jsjitc_riscv.c
+  else
+    DEFINES += -DESPR_JIT_ARM
+    SOURCES += src/jsjitc.c
+  endif
 endif
 
 
