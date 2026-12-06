@@ -90,6 +90,11 @@ ifeq ($(CHIP),ESP32S3)
 	$(Q)echo "CONFIG_ESP_CONSOLE_SECONDARY_NONE=y" >> $(BINDIR)/sdkconfig.defaults # no USB Serial/JTAG in QEMU
 endif
 endif
+ifeq ($(USE_JIT),1)
+ifeq ($(CHIP),ESP32S3)
+	$(Q)echo "CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=n" >> $(BINDIR)/sdkconfig.defaults # JIT needs executable heap (MALLOC_CAP_EXEC)
+endif
+endif
 	##$(Q)cp ${ROOT}/targets/esp32/IDF5/${SDKCONFIG} $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/CMakeLists.txt $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/partitions.csv $(BINDIR)
