@@ -305,7 +305,7 @@ bool jswrap_isFinite(JsVar *v) {
   ],
   "return" : ["bool","True is the value is NaN, false if not."]
 }
-Whether the x is NaN (Not a Number) or not
+Whether the x is `NaN` (Not a Number) or not
 
 ```
 isNaN("hello") // returns true

@@ -282,7 +282,7 @@ parameter
 
 * `x/y/z` raw x,y,z magnetometer readings
 * `dx/dy/dz` readings based on calibration since magnetometer turned on
-* `heading` in degrees based on calibrated readings (will be NaN if magnetometer
+* `heading` in degrees based on calibrated readings (will be `NaN` if magnetometer
   hasn't been rotated around 360 degrees).
 
 **Note:** In 2v15 firmware and earlier the heading is inverted (360-heading). There's
@@ -2500,7 +2500,7 @@ at full power.
 * 1 = 40mA
 
 In 2v21 and earlier, this function would erroneously turn the LCD backlight on. 2v22 and later
-fix this, and if you want the backlight on your should use `Bangle.setLCDPowerBacklight()`
+fix this, and if you want the backlight on your should use `Bangle.setBacklight()`
 
 ```
 Bangle.setLCDBrightness(0.5); // half brightness, saving power
@@ -3206,7 +3206,7 @@ int jswrap_banglejs_isLCDOn() {
 }
 Also see the `Bangle.backlight` event
 
-You can use `Bangle.setLCDPowerBacklight` to turn on the LCD backlight.
+You can use `Bangle.setBacklight` to turn on the LCD backlight.
 
 ```
 Bangle.isBacklightOn() // e.g. returns true
@@ -3955,7 +3955,7 @@ Returns an `{x,y,z,dx,dy,dz,heading}` object
 
 * `x/y/z` raw x,y,z magnetometer readings
 * `dx/dy/dz` readings based on calibration since magnetometer turned on
-* `heading` in degrees based on calibrated readings (will be NaN if magnetometer
+* `heading` in degrees based on calibrated readings (will be `NaN` if magnetometer
   hasn't been rotated around 360 degrees).
 
 **Note:** In 2v15 firmware and earlier the heading is inverted (360-heading). There's
@@ -5709,7 +5709,7 @@ a call to `Bangle.setOptions({ seaLevelPressure : 1013.25 })` - the Bangle.js Se
 app contains a tool to adjust it.
 
 If there's no pressure device (for example, the emulator),
-this returns `undefined`, rather than a Promise.
+this returns `undefined`, rather than a `Promise`.
 
 ```
 Bangle.getPressure().then(d=>{
@@ -6430,7 +6430,7 @@ JsVar *jswrap_banglejs_getLogo() {
     "generate_js" : "libs/js/banglejs/Bangle_loadWidgets.min.js",
     "ifdef" : "BANGLEJS"
 }
-Load all widgets from flash Storage. Call this once at the beginning of your
+Load all widgets from flash `Storage`. Call this once at the beginning of your
 application if you want any on-screen widgets to be loaded.
 
 They will be loaded into a global `WIDGETS` array, and can be rendered with
@@ -6999,7 +6999,7 @@ Currently supported interface types are:
   interactions. See below.
 * `undefined` removes all user interaction code
 
-While you could use setWatch/etc manually, the benefit here is that you don't
+While you could use `setWatch`/etc manually, the benefit here is that you don't
 end up with multiple `setWatch` instances, and the actual input method (touch,
 or buttons) is implemented dependent on the watch (Bangle.js 1 or 2)
 

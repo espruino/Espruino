@@ -121,7 +121,7 @@ JsVar *jswrap_heatshrink_compress(JsVar *data) {
 }
 Decompress the heatshrink-encoded data supplied as input, and return it as an `ArrayBuffer`.
 
-To get the result as a String, wrap `require("heatshrink").decompress` in `E.toString`: `E.toString(require("heatshrink").decompress(...))`
+To get the result as a `String`, wrap `require("heatshrink").decompress` in `E.toString`: `E.toString(require("heatshrink").decompress(...))`
 
 If you'd like a way to perform compression/decompression on desktop, check out https://github.com/espruino/EspruinoWebTools#heatshrinkjs
 

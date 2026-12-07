@@ -304,7 +304,7 @@ Returns `null` if no match, or:
  ]
 ```
 
-'Global' RegExp matches just return an array of matches (with no indices):
+'Global' `RegExp` matches just return an array of matches (with no indices):
 
 ```
 "abcdefabcdef".match(/bcd/g) = [

@@ -77,6 +77,30 @@ def html(s):
   print(s);
   htmlFile.write(s +"\n");
 
+# Find what a single line of inline code should link to, eg:
+# `Foo.bar`, `Foo.bar(1,{a:2})`, `new Foo(1)`, `Foo.prototype.bar()`, `Foo.on('ev', ...)`,
+# `require("Storage").read(...)`, `Q0.setPower(1)` (via instanceof/return_object), `g.clear()`
+def get_code_link(code):
+  if code in links: return links[code]
+  m = re.match(r"^new\s+([\w$.]+)", code)
+  if m: return links.get(m.group(1)) # link to the class
+  m = re.match(r"^require\((['\"])(\w+)\1\)", code)
+  if m: code = m.group(2)+code[m.end():] # require("Storage").read -> Storage.read
+  m = re.match(r"^[\w$]+(\.[\w$]+)*", code)
+  if not m: return None
+  name = m.group(0).replace(".prototype.", ".")
+  rest = code[m.end():]
+  # instances of a class (Q0.setPower -> Qwiic.setPower)
+  inst = name.rpartition(".")[0]
+  if inst in instance_class: name = instance_class[inst]+"."+name.rpartition(".")[2]
+  # events: Foo.on('ev', ...) -> Foo.ev
+  m = re.match(r"^\(\s*['\"](\w+)['\"]", rest)
+  if name.endswith(".on") and m and name[:-2]+m.group(1) in links:
+    return links[name[:-2]+m.group(1)]
+  if rest.startswith("("): name += "()" # a function call, regardless of what follows
+  elif rest: return None
+  return links.get(name)
+
 def htmlify(d,current):
   d = markdown2.markdown(text=d, extras=["tables"])
   # replace <code> with newlines with pre
@@ -84,14 +108,10 @@ def htmlify(d,current):
   end = d.find("</code>", idx)
   while idx>=0 and end>idx:
     codeBlock = d[idx+6:end]
-    # search for known links in code (any function call regardless of param names)
-    m = re.match(r"^([A-Za-z0-9.]+)\([A-Za-z0-9,\.]*\)$", codeBlock)
-    if m:
-      link = m.groups()[0]
-      if link+"()" in links: # 'and link!=current' would stop a function linking to itself
-        codeBlock = "<a href=\"#"+links[link+"()"]+"\">"+codeBlock+"</a>";
-    elif codeBlock in links:
-      codeBlock = "<a href=\"#"+links[codeBlock]+"\">"+codeBlock+"</a>";
+    # search for known links in code
+    link = None if "\n" in codeBlock else get_code_link(codeBlock.strip())
+    if link: # 'and link!=current' would stop a function linking to itself
+      codeBlock = "<a href=\"#"+link+"\">"+codeBlock+"</a>";
     # ensure multi-line code is handled correctly
     codeBlock = "<code>"+codeBlock+"</code>";
     if codeBlock.find("\n")>=0:
@@ -289,6 +309,12 @@ def add_link(jsondata):
     if common.is_function(jsondata):
       links[link+"()"] = url
 jsondatas = sorted(jsondatas, key=lambda s: common.get_name_or_space(s).lower())
+# objects that are instances of a class, so `Q0.setPower` can link to Qwiic.setPower
+instance_class = { "g" : "Graphics" } # 'g' is created in JS, so isn't in the docs
+for j in jsondatas:
+  cls = j.get("instanceof", j.get("return_object"))
+  if "name" in j and cls and j["type"] in ["variable","object","staticproperty","property"]:
+    instance_class[get_prefixed_name(j)] = cls
 
 html('  <div id="contents">')
 html("  <h2><a name=\"contents\"></a>Contents</h2>")

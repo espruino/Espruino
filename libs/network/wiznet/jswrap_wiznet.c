@@ -84,7 +84,7 @@ Library for communication with the WIZnet Ethernet module
   "return" : ["JsVar","An Ethernet Object"],
   "return_object" : "Ethernet"
 }
-Initialise the WIZnet module and return an Ethernet object
+Initialise the WIZnet module and return an `Ethernet` object
 */
 JsVar *jswrap_wiznet_connect(JsVar *spi, Pin cs) {
 

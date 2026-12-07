@@ -128,7 +128,7 @@ void jswrap_storage_erase(JsVar *name) {
 Read a file from the flash storage area that has been written with
 `require("Storage").write(...)`.
 
-This function returns a memory-mapped String that points to the actual memory
+This function returns a memory-mapped `String` that points to the actual memory
 area in read-only memory, so it won't use up RAM.
 
 As such you can check if a file exists efficiently using
@@ -206,7 +206,7 @@ JsVar *jswrap_storage_readJSON(JsVar *name, bool noExceptions) {
 }
 Read a file from the flash storage area that has been written with
 `require("Storage").write(...)`, and return the raw binary data as an
-ArrayBuffer.
+`ArrayBuffer`.
 
 This can be used:
 
@@ -255,8 +255,8 @@ file, and `require("Storage").read("MyFile")` to read it.
 
 If you supply:
 
-* A String, it will be written as-is
-* An array, will be written as a byte array (but read back as a String)
+* A `String`, it will be written as-is
+* An array, will be written as a byte array (but read back as a `String`)
 * An object, it will automatically be converted to a JSON string before being
 written.
 
@@ -847,7 +847,7 @@ JsVar *jswrap_storagefile_read_internal(JsVar *f, int len) {
   "return" : ["JsVar","A String, or undefined "],
   "return_object" : "String"
 }
-Read 'len' bytes of data from the file, and return a String containing those
+Read 'len' bytes of data from the file, and return a `String` containing those
 bytes.
 
 If the end of the file is reached, the String may be smaller than the amount of
@@ -1074,7 +1074,7 @@ void jswrap_storagefile_write(JsVar *f, JsVar *_data) {
 Erase this `StorageFile` - after being called this file can no longer be written to.
 
 **Note:** You shouldn't call `require("Storage").erase(...)` on a `StorageFile`, but should
-instead open the StorageFile and call `.erase` on the returned file: `require("Storage").open(..., "r").erase()`
+instead open the `StorageFile` and call `.erase` on the returned file: `require("Storage").open(..., "r").erase()`
 
 ```
 require("Storage").open("log.txt", "w").write("Hello");

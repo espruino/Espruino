@@ -1260,7 +1260,7 @@ void jswrap_ESP8266_wifi_soft_init() {
 }
 **DEPRECATED** - please use `Wifi.ping` instead.
 
-Perform a network ping request. The parameter can be either a String or a
+Perform a network ping request. The parameter can be either a `String` or a
 numeric IP address.
 */
 void jswrap_wifi_ping(

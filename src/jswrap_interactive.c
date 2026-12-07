@@ -167,7 +167,7 @@ function() { ... your_code ... });`. This will then be automatically executed by
 Espruino every time it starts.
 
 **If you specify a filename in the argument then that file will be loaded from
-Storage after reset** in much the same way as calling `reset()` then
+`Storage` after reset** in much the same way as calling `reset()` then
 `eval(require("Storage").read(filename))`
  */
 void jswrap_interface_load(JsVar *storageName) {

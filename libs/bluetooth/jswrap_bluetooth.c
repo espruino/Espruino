@@ -802,7 +802,7 @@ Called when a characteristic's value changes, *after*
 The first argument is of the form `{target :
 BluetoothRemoteGATTCharacteristic}`, and
 `BluetoothRemoteGATTCharacteristic.value` will then contain the new value (as a
-DataView).
+`DataView`).
  */
 
 /*JSON{
@@ -1478,7 +1478,7 @@ will automatically decode this into the following MQTT topics:
 
 Note that **you only have 24 characters available for JSON**, so try to use the
 shortest field names possible and avoid floating point values that can be very
-long when converted to a String.
+long when converted to a `String`.
 
 #### Phy
 
@@ -1812,7 +1812,7 @@ NRF.setServices({
 ```
 
 Or to allow the 3 LEDs to be controlled by writing numbers 0 to 7 to a
-characteristic, you can do the following. `evt.data` is an ArrayBuffer.
+characteristic, you can do the following. `evt.data` is an `ArrayBuffer`.
 
 ```
 NRF.setServices({
@@ -3463,7 +3463,7 @@ JsVar *jswrap_ble_ancsGetNotificationInfo(JsVarInt uid) {
 }
 Get ANCS info for an app (app id is available via `NRF.ancsGetNotificationInfo`)
 
-Promise returns:
+`Promise` returns:
 
 ```
 {
@@ -4380,7 +4380,8 @@ NRF.requestDevice({ filters: [{ name: 'Puck.js abcd' }] }).then(function(device)
     "name" : "gatt",
     "#if" : "defined(NRF52_SERIES) || defined(ESP32)",
     "generate" : "jswrap_BluetoothDevice_gatt",
-    "return" : ["JsVar", "A `BluetoothRemoteGATTServer` for this device" ]
+    "return" : ["JsVar", "A `BluetoothRemoteGATTServer` for this device" ],
+    "return_object" : "BluetoothRemoteGATTServer"
 }
 ```
 var gatt;
@@ -4864,7 +4865,7 @@ JsVar *jswrap_BluetoothRemoteGATTServer_disconnect(JsVar *parent) {
     "return_object" : "Promise"
 }
 Start negotiating bonding (secure communications) with the connected device, and
-return a Promise that is completed on success or failure.
+return a `Promise` that is completed on success or failure.
 
 ```
 var gatt;

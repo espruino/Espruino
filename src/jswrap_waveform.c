@@ -279,7 +279,7 @@ static void jswrap_waveform_start(JsVar *waveform, Pin pin, JsVarFloat freq, JsV
   ]
 }
 Will start outputting the waveform on the given pin - the pin must have
-previously been initialised with analogWrite. If not repeating, it'll emit a
+previously been initialised with `analogWrite`. If not repeating, it'll emit a
 `finish` event when it is done.
 
 ```
