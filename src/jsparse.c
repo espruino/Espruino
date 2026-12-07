@@ -238,20 +238,23 @@ bool jspCheckStackPosition() {
 /** jsuGetFreeStack() assumes a 1MB stack on Linux, but the default is 8MB.
  * IF/DO statement nesting uses 150-400 bytes of stack per level, so with that
  * assumption deeply nested (but otherwise valid) code is rejected long before
- * the real stack runs out. Use the real limit for these checks - other code
- * keeps using jsuGetFreeStack() so its existing limits are unchanged. */
+ * the real stack runs out. Use the real limit for these checks where there is
+ * one - other code keeps using jsuGetFreeStack() so its existing limits are
+ * unchanged. STACK_BASE is set from main(), matching jsuGetFreeStack(). */
 static bool jspCheckStackPositionStatement() {
 #ifdef LINUX
+  static size_t max_stack = (size_t)-1; // -1 = not looked up yet, 0 = fall back
+  if (max_stack == (size_t)-1) {
+    const size_t reserve = 262144; // leave 256KB for the error path
+    struct rlimit rl;
+    max_stack = 0;
+    if (getrlimit(RLIMIT_STACK, &rl)==0 && rl.rlim_cur!=RLIM_INFINITY && rl.rlim_cur>reserve)
+      max_stack = (size_t)rl.rlim_cur - reserve;
+  }
+  if (!max_stack) return jspCheckStackPosition(); // unlimited/too small - use the normal check
   char ptr; // this is on the stack
   extern void *STACK_BASE;
   size_t count = (size_t)STACK_BASE - (size_t)&ptr;
-  static size_t max_stack = 0;
-  if (!max_stack) {
-    struct rlimit rl;
-    max_stack = 1000000;
-    if (getrlimit(RLIMIT_STACK, &rl)==0 && rl.rlim_cur!=RLIM_INFINITY && rl.rlim_cur>262144)
-      max_stack = (size_t)(rl.rlim_cur - 262144); // leave 256KB for the error path
-  }
   return jspCheckStackPositionWithFree(count>max_stack ? 0 : max_stack-count);
 #else
   return jspCheckStackPosition();
