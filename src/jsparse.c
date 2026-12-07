@@ -18,6 +18,9 @@
 #include "jswrap_object.h" // for function_replacewith
 #include "jswrap_functions.h" // insane check for eval in jspeFunctionCall
 #include "jswrap_json.h" // for jsfPrintJSON
+#ifdef LINUX
+#include <sys/resource.h>
+#endif
 #include "jswrap_espruino.h" // for jswrap_espruino_memoryArea
 #include "jswrap_string.h" // for jswrap_string_charAt
 #include "jswrap_timer.h" // jstRunInterruptingJS
@@ -218,13 +221,41 @@ void jspeiLoadScopesFromVar(JsVar *arr) {
 }
 // -----------------------------------------------
 /// Check that we have enough stack to recurse. Return true if all ok, error if not.
-bool jspCheckStackPosition() {
-  if (jsuGetFreeStack() < 512) { // giving us 512 bytes leeway
+static bool jspCheckStackPositionWithFree(size_t freeStack) {
+  if (freeStack < 512) { // giving us 512 bytes leeway
     jsExceptionHere(JSET_ERROR, "Too much recursion - the stack is about to overflow");
     jspSetInterrupted(true);
     return false;
   }
   return true;
+}
+
+/// Check that we have enough stack to recurse. Return true if all ok, error if not.
+bool jspCheckStackPosition() {
+  return jspCheckStackPositionWithFree(jsuGetFreeStack());
+}
+
+/** jsuGetFreeStack() assumes a 1MB stack on Linux, but the default is 8MB.
+ * IF/DO statement nesting uses 150-400 bytes of stack per level, so with that
+ * assumption deeply nested (but otherwise valid) code is rejected long before
+ * the real stack runs out. Use the real limit for these checks - other code
+ * keeps using jsuGetFreeStack() so its existing limits are unchanged. */
+static bool jspCheckStackPositionStatement() {
+#ifdef LINUX
+  char ptr; // this is on the stack
+  extern void *STACK_BASE;
+  size_t count = (size_t)STACK_BASE - (size_t)&ptr;
+  static size_t max_stack = 0;
+  if (!max_stack) {
+    struct rlimit rl;
+    max_stack = 1000000;
+    if (getrlimit(RLIMIT_STACK, &rl)==0 && rl.rlim_cur!=RLIM_INFINITY && rl.rlim_cur>262144)
+      max_stack = (size_t)(rl.rlim_cur - 262144); // leave 256KB for the error path
+  }
+  return jspCheckStackPositionWithFree(count>max_stack ? 0 : max_stack-count);
+#else
+  return jspCheckStackPosition();
+#endif
 }
 
 
@@ -2492,6 +2523,7 @@ NO_INLINE JsVar *jspeStatementVar() {
 NO_INLINE JsVar *jspeStatementIf() {
   bool cond;
   JsVar *var, *result = 0;
+  if (!jspCheckStackPositionStatement()) return 0; // stop potential stack overflow on deeply nested statements
   JSP_ASSERT_MATCH(LEX_R_IF);
   JSP_MATCH('(');
   var = jspeExpression();
@@ -2622,6 +2654,7 @@ NO_INLINE JsVar *jspeStatementDoOrWhile(bool isWhile) {
   // there's definitely some opportunity for optimisation here
   bool wasInLoop = (execInfo.execute&EXEC_IN_LOOP)!=0;
   JslCharPos whileBodyStart;
+  if (!jspCheckStackPositionStatement()) return 0; // stop potential stack overflow on deeply nested statements
   if (isWhile) { // while loop
     JSP_ASSERT_MATCH(LEX_R_WHILE);
     jslCharPosFromLex(&whileCondStart);
