@@ -47,7 +47,7 @@ An Object that handles conversion to and from the JSON data interchange format
   "return" : ["JsVar","A JSON string"]
 }
 Convert the given object into a JSON string which can subsequently be parsed
-with JSON.parse or eval.
+with `JSON.parse` or `eval`.
 
 **Note:** This differs from JavaScript's standard `JSON.stringify` in that:
 
@@ -88,6 +88,7 @@ JsVar *jswrap_json_stringify(JsVar *v, JsVar *replacer, JsVar *space) {
 /* Parse JSON from the current lexer. unquoted fields aren't normally allowed,
    but if flags&JSON_DROP_QUOTES we'll allow them */
 JsVar *jswrap_json_parse_internal(JSONFlags flags) {
+  if (!jspCheckStackPosition()) return 0; // check for potential stack overflow on deeply nested input
   switch (lex->tk) {
   case LEX_R_TRUE:  jslGetNextToken(); return jsvNewFromBool(true);
   case LEX_R_FALSE: jslGetNextToken(); return jsvNewFromBool(false);

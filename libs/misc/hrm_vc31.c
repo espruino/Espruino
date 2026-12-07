@@ -228,7 +228,7 @@ static void vc31_wx(uint8_t reg, uint8_t *data, int cnt) {
 }
 
 static uint8_t vc31_r(uint8_t reg) {
-  uint8_t v;
+  uint8_t v = 0; // ReadReg can fail
   jsi2cReadReg(&i2cHRM, HEARTRATE_ADDR, reg, 1, &v);
   return v;
 }
@@ -420,6 +420,8 @@ static int vc31b_readfifo(uint8_t startAddr, uint16_t endAddr, uint8_t IndexFlag
   int samples = 0;
 
   int dataLength = endAddr - startAddr;
+  if (dataLength<=0 || dataLength>sizeof(sampleData))
+    return 0;
   vc31_rx(startAddr, sampleData, dataLength);
   for(i = 0; i<dataLength; i+=2) {
     uint16_t ppgValue = ((sampleData[i] << 8) | sampleData[i+1]);
@@ -656,6 +658,7 @@ void vc31_irqhandler(bool state, IOEventFlags flags) {
       uint8_t fifoWriteIndex = vc31_r(VC31B_REG3);
       // FIFO is 128 entries from 0x80 to 0x255 - we need to handle wrapping ourselves
       // if not using FIFO the sampleData is storage in 0x80
+      if (fifoWriteIndex<0x80) return; // corrupted read
       int samples = 0;
       if(vcbInfo.fifoIntDiv) { // fifo enabled
         if(fifoWriteIndex == vcbInfo.fifoReadIndex) { // empty

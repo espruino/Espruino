@@ -802,7 +802,7 @@ Called when a characteristic's value changes, *after*
 The first argument is of the form `{target :
 BluetoothRemoteGATTCharacteristic}`, and
 `BluetoothRemoteGATTCharacteristic.value` will then contain the new value (as a
-DataView).
+`DataView`).
  */
 
 /*JSON{
@@ -1478,7 +1478,7 @@ will automatically decode this into the following MQTT topics:
 
 Note that **you only have 24 characters available for JSON**, so try to use the
 shortest field names possible and avoid floating point values that can be very
-long when converted to a String.
+long when converted to a `String`.
 
 #### Phy
 
@@ -1812,7 +1812,7 @@ NRF.setServices({
 ```
 
 Or to allow the 3 LEDs to be controlled by writing numbers 0 to 7 to a
-characteristic, you can do the following. `evt.data` is an ArrayBuffer.
+characteristic, you can do the following. `evt.data` is an `ArrayBuffer`.
 
 ```
 NRF.setServices({
@@ -2430,6 +2430,7 @@ void jswrap_ble_setScan_cb(JsVar *callback, JsVar *filters, JsVar *adv) {
         uint32_t i = 0;
         while (i < dLen) {
           uint8_t field_length = dPtr[i];
+          if (field_length < 1 || i + 1 + field_length > dLen) break; // check for malformed field length
           uint8_t field_type   = dPtr[i + 1];
 
           if (field_type == BLE_GAP_AD_TYPE_SHORT_LOCAL_NAME) { // 0x08 - Short Name
@@ -2444,18 +2445,20 @@ void jswrap_ble_setScan_cb(JsVar *callback, JsVar *filters, JsVar *adv) {
             }
           } else if (field_type == BLE_GAP_AD_TYPE_128BIT_SERVICE_UUID_MORE_AVAILABLE || // 0x06, 0x07 - 128 bit UUID
                      field_type == BLE_GAP_AD_TYPE_128BIT_SERVICE_UUID_COMPLETE) {
-            JsVar *s = bleUUID128ToStr((uint8_t*)&dPtr[i+2]);
-            jsvArrayPushAndUnLock(services, s);
+            if (field_length >= 17)
+              jsvArrayPushAndUnLock(services, bleUUID128ToStr((uint8_t*)&dPtr[i+2]));
           } else if (field_type == BLE_GAP_AD_TYPE_SERVICE_DATA || // 0x16 - service data 16 bit UUID
                      field_type == BLE_GAP_AD_TYPE_SERVICE_DATA_128BIT_UUID) {
             bool is128bit = field_type == BLE_GAP_AD_TYPE_SERVICE_DATA_128BIT_UUID;
             int dataOffset;
-            JsVar *childName;
+            JsVar *childName = NULL;
             if (is128bit) {
-              childName = bleUUID128ToStr((uint8_t*)&dPtr[i+2]);
+              if (field_length >= 17)
+               childName = bleUUID128ToStr((uint8_t*)&dPtr[i+2]);
               dataOffset = 2+16;
             } else {
-              childName = jsvAsArrayIndexAndUnLock(jsvVarPrintf("%04x", UNALIGNED_UINT16(&dPtr[i+2])));
+              if (field_length >= 3)
+                childName = jsvAsArrayIndexAndUnLock(jsvVarPrintf("%04x", UNALIGNED_UINT16(&dPtr[i+2])));
               dataOffset = 2+2;
             }
             if (childName) {
@@ -2466,9 +2469,11 @@ void jswrap_ble_setScan_cb(JsVar *callback, JsVar *filters, JsVar *adv) {
             }
             jsvUnLock(childName);
           } else if (field_type == BLE_GAP_AD_TYPE_MANUFACTURER_SPECIFIC_DATA) {
-            jsvObjectSetIntChild(device, "manufacturer", (dPtr[i+3]<<8) | dPtr[i+2]);
-            jsvObjectSetChildAndUnLock(device, "manufacturerData",
-                jsvNewArrayBufferWithData(field_length-3, (unsigned char*)&dPtr[i+4]));
+            if (field_length>=3) {
+              jsvObjectSetIntChild(device, "manufacturer", (dPtr[i+3]<<8) | dPtr[i+2]);
+              jsvObjectSetChildAndUnLock(device, "manufacturerData",
+                  jsvNewArrayBufferWithData(field_length-3, (unsigned char*)&dPtr[i+4]));
+            }
           } // or unknown...
           i += field_length + 1;
         }
@@ -3458,7 +3463,7 @@ JsVar *jswrap_ble_ancsGetNotificationInfo(JsVarInt uid) {
 }
 Get ANCS info for an app (app id is available via `NRF.ancsGetNotificationInfo`)
 
-Promise returns:
+`Promise` returns:
 
 ```
 {
@@ -4375,7 +4380,8 @@ NRF.requestDevice({ filters: [{ name: 'Puck.js abcd' }] }).then(function(device)
     "name" : "gatt",
     "#if" : "defined(NRF52_SERIES) || defined(ESP32)",
     "generate" : "jswrap_BluetoothDevice_gatt",
-    "return" : ["JsVar", "A `BluetoothRemoteGATTServer` for this device" ]
+    "return" : ["JsVar", "A `BluetoothRemoteGATTServer` for this device" ],
+    "return_object" : "BluetoothRemoteGATTServer"
 }
 ```
 var gatt;
@@ -4859,7 +4865,7 @@ JsVar *jswrap_BluetoothRemoteGATTServer_disconnect(JsVar *parent) {
     "return_object" : "Promise"
 }
 Start negotiating bonding (secure communications) with the connected device, and
-return a Promise that is completed on success or failure.
+return a `Promise` that is completed on success or failure.
 
 ```
 var gatt;

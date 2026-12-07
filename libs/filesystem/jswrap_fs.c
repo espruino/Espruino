@@ -384,7 +384,7 @@ Return information on the given file. This returns an object with the following
 fields:
 
 size: size in bytes dir: a boolean specifying if the file is a directory or not
-mtime: A Date structure specifying the time the file was last modified
+mtime: A `Date` structure specifying the time the file was last modified
 
 ```
 require("fs").writeFileSync("hello.txt", "Hello World");

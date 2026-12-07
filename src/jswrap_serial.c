@@ -646,8 +646,8 @@ void jswrap_serial_flush(JsVar *parent) {
 (Added 2v25) Is the given Serial device connected?
 
 * USB/Bluetooth/Telnet/etc: Is this connected?
-* Serial1/etc: Has the device been initialised?
-* LoopbackA/LoopbackB/Terminal: always return true
+* `Serial1`/etc: Has the device been initialised?
+* `LoopbackA`/`LoopbackB`/`Terminal`: always return true
 
 ```
 if (Bluetooth.isConnected())

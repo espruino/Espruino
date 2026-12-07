@@ -168,8 +168,8 @@ void jswrap_spi_setup(
   "return" : ["JsVar","The data that was returned"]
 }
 Send data down SPI, and return the result. Sending an integer will return an
-integer, a String will return a String, and anything else will return a
-Uint8Array.
+integer, a `String` will return a `String`, and anything else will return a
+`Uint8Array`.
 
 Sending multiple bytes in one call to send is preferable as they can then be
 transmitted end to end. Using multiple calls to send() will result in

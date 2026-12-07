@@ -36,8 +36,8 @@ has `sda` and `scl` fields with the pins for SDA and SCL on them.
 
 On Jolt.js, the four Qwiic connectors can be individually powered:
 
-* Q0/Q1 - GND is switched with a 500mA FET. The `fet` field contains the pin that controls the FET
-* Q2/Q3 - all 4 pins are connected to GPIO. `gnd` and `vcc` fields contain the pins for GND and VCC
+* `Q0`/`Q1` - GND is switched with a 500mA FET. The `fet` field contains the pin that controls the FET
+* `Q2`/`Q3` - all 4 pins are connected to GPIO. `gnd` and `vcc` fields contain the pins for GND and VCC
 
 To control the power, use `Qwiic.setPower`, for example: `Jolt.Q0.setPower(true)`
 

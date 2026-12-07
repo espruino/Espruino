@@ -41,7 +41,7 @@ This class is currently in testing - it is NOT AVAILABLE on normal boards.
   ],
   "return" : ["float","The position of the trigger wheel in degrees - as a floating point number"]
 }
-Get the position of the trigger wheel at the given time (from getTime)
+Get the position of the trigger wheel at the given time (from `getTime()`)
 */
 JsVarFloat jswrap_trig_getPosAtTime(JsVarFloat time) {
   JsSysTime sTime = (JsSysTime)(time * (JsVarFloat)jshGetTimeFromMilliseconds(1000));

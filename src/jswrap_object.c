@@ -1247,7 +1247,7 @@ void jswrap_object_removeAllListeners_cstr(JsVar *parent, const char *event) {
 }
 This replaces the function with the one in the argument - while keeping the old
 function's scope. This allows inner functions to be edited, and is used when
-edit() is called on an inner function.
+`edit()` is called on an inner function.
 
 ```
 function hello() { return "Hello"; }

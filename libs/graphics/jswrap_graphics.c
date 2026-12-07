@@ -2294,7 +2294,7 @@ You can also use these forms, but they are not recommended:
 * `g.setFont("Vector12")` - vector font 12px high
 * `g.setFont("4x6",2)` - 4x6 bitmap font, doubled in size
 
-`g.getFont()` will return the current font as a String.
+`g.getFont()` will return the current font as a `String`.
 
 For a list of available font names, you can use `g.getFonts()`.
 
@@ -3953,8 +3953,8 @@ JsVar *jswrap_graphics_setRotation(JsVar *parent, int rotation, bool reflect) {
   "return" : ["JsVar","An object containing `{width,height,bpp,transparent}` for the image"],
   "typescript" : "imageMetrics(img: Image): { width: number, height: number, bpp: number, transparent: number, frames?: ArrayBuffer[] } | undefined;"
 }
-Return the width and height in pixels of an image (either Graphics, Image
-Object, Image String or ArrayBuffer). Returns `undefined` if image couldn't be
+Return the width and height in pixels of an image (either `Graphics`, Image
+Object, Image String or `ArrayBuffer`). Returns `undefined` if image couldn't be
 decoded.
 
 `frames` is also included is the image contains more information than you'd
@@ -4009,10 +4009,10 @@ Image can be:
   1), transparent (if defined) is the colour that will be treated as
   transparent, and palette is a color palette that each pixel will be looked up
   in first
-* A String where the the first few bytes are:
+* A `String` where the the first few bytes are:
   `width,height,bpp,[transparent,]image_bytes...`. If a transparent colour is
   specified the top bit of `bpp` should be set.
-* An ArrayBuffer `Graphics` object (if `bpp<8`, `msb:true` must be set) - this is
+* An `ArrayBuffer` `Graphics` object (if `bpp<8`, `msb:true` must be set) - this is
   disabled on devices without much flash memory available. If a `Graphics` object
   is supplied, it can also contain transparent/palette fields as if it were
   an image.
@@ -4024,7 +4024,7 @@ Draw an image at the specified position.
 
 * If the image is 1 bit, the graphics foreground/background colours will be
   used.
-* If `img.palette` is a Uint16Array or 2/4/16 elements, color data will be
+* If `img.palette` is a `Uint16Array` or 2/4/16 elements, color data will be
   looked from the supplied palette
 * On Bangle.js, 2 bit images blend from background(0) to foreground(1) colours
 * On Bangle.js, 4 bit images use the Apple Mac 16 color palette
@@ -4839,7 +4839,7 @@ JsVar *jswrap_graphics_blit(JsVar *parent, JsVar *options) {
   "typescript" : "asBMP(): string;"
 }
 Create a Windows BMP file from this `Graphics` instance, and return it as a
-String.
+`String`.
 
 ```
 g.asBMP().substr(0, 2) // returns "BM" - the start of a BMP file

@@ -32,7 +32,7 @@
 This is the built-in class for Pins, such as D0,D1,LED1, or BTN
 
 You can call the methods on Pin, or you can use Wiring-style functions such as
-digitalWrite
+`digitalWrite`
 */
 
 /*JSON{

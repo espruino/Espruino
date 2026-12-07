@@ -300,8 +300,8 @@ e.g. `digitalPulse(A0,1,5);` pulses A0 high for 5ms.
  **Note:** if you didn't call `pinMode` beforehand then this function will also
  reset pin's state to `"output"`
 
-digitalPulse is for SHORT pulses that need to be very accurate. If you're doing
-anything over a few milliseconds, use setTimeout instead.
+`digitalPulse` is for SHORT pulses that need to be very accurate. If you're doing
+anything over a few milliseconds, use `setTimeout` instead.
 
 ```
 digitalPulse(LED1, 1, 100); // pulse LED1 on for 100ms
@@ -384,7 +384,7 @@ followed by A1.
 
 In 2v22 and later firmware, using a boolean for the value will set *all* pins in
 the array to the same value, eg `digitalWrite(pins, value?0xFFFFFFFF:0)`. Previously
-digitalWrite with a boolean behaved like `digitalWrite(pins, value?1:0)` and would
+`digitalWrite` with a boolean behaved like `digitalWrite(pins, value?1:0)` and would
 only set the first pin.
 
 If the pin argument is an object with a `write` method, the `write` method will
@@ -970,7 +970,7 @@ JsVar *jswrap_interface_setWatch(
     "declare function clearWatch(): void;"
   ]
 }
-Clear the Watch that was created with setWatch. If no parameter is supplied, all watches will be removed.
+Clear the Watch that was created with `setWatch`. If no parameter is supplied, all watches will be removed.
 
 To avoid accidentally deleting all Watches, if a parameter is supplied but is `undefined` then an Exception will be thrown.
 

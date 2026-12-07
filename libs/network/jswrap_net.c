@@ -65,7 +65,7 @@ void jswrap_net_kill() {
   "class" : "url"
 }
 This class helps to convert URLs into Objects of information ready for
-http.request/get
+`http.request`/`http.get`
 */
 
 
@@ -422,7 +422,7 @@ require("net").connect({host:"192.168.1.50", port:1234}, function(socket) {
   "return" : ["JsVar","Returns a new Server Object"],
   "return_object" : "Server"
 }
-Create a Server
+Create a `Server`
 
 When a request to the server is made, the callback is called. In the callback
 you can use the methods on the connection to send data. You can also add
@@ -895,9 +895,9 @@ This function writes the `data` argument as a string. Data that is passed in
 `toString` method.
 
 If you wish to send binary data then you need to convert that data directly to a
-String. This can be done with `String.fromCharCode`, however it's often easier
+`String`. This can be done with `String.fromCharCode`, however it's often easier
 and faster to use the Espruino-specific `E.toString`, which will read its
-arguments as an array of bytes and convert that to a String:
+arguments as an array of bytes and convert that to a `String`:
 
 ```
 socket.write(E.toString([0,1,2,3,4,5]));

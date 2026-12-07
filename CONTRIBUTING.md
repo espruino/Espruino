@@ -59,6 +59,7 @@ Please [see here](https://www.espruino.com/Writing+Modules)
 * Don't add a whole bunch of indirection/abstraction for the sake of it - it'll probably just use more of our precious memory.
 * If you add a new API, try and make it familiar to Arduino/JavaScript users.
 * Please [RUN THE TESTS](tests/README.md) before and after your changes to check that there are no regressions
+* If you used AI tools to create any part of an issue or pull request, you must say so (the templates ask for this). You are responsible for having read, understood and tested everything you submit. Undeclared AI-generated content may be closed.
 * Finally, please issue us a pull request to [www.github.com/espruino](https://www.github.com/espruino/Espruino) via GitHub. It's way easier for us to incorporate, give credit, and track changes that way.
 
 

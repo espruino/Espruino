@@ -309,7 +309,7 @@ new ArrayBuffer(8).byteLength // returns 8
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Uint8Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -337,7 +337,7 @@ new Uint8Array([1,2,300]) // returns new Uint8Array([1,2,44]) - values wrap
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Uint8ClampedArray;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -367,7 +367,7 @@ new Uint8ClampedArray([-5,100,300]) // returns new Uint8ClampedArray([0,100,255]
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Int8Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -394,7 +394,7 @@ new Int8Array([127,128,-1]) // returns new Int8Array([127,-128,-1])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Uint16Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -422,7 +422,7 @@ new Uint16Array([1,65535,65536]) // returns new Uint16Array([1,65535,0])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Int16Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -451,7 +451,7 @@ new Int16Array([1,32767,32768]) // returns new Int16Array([1,32767,-32768])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Uint24Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -480,7 +480,7 @@ a.byteLength // returns 6
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Uint32Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -508,7 +508,7 @@ new Uint32Array([1,-1]) // returns new Uint32Array([1,4294967295])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Int32Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -536,7 +536,7 @@ new Int32Array([1,0xFFFFFFFF]) // returns new Int32Array([1,-1])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Float32Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.
@@ -564,7 +564,7 @@ new Float32Array([1.5,0.1]) // returns new Float32Array([1.5,0.10000000149])
     "new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Float64Array;"
   ]
 }
-Create a typed array based on the given input. Either an existing Array Buffer,
+Create a typed array based on the given input. Either an existing `ArrayBuffer`,
 an Integer as a Length, or a simple array. If an `ArrayBufferView` (e.g.
 `Uint8Array` rather than `ArrayBuffer`) is given, it will be completely copied
 rather than referenced.

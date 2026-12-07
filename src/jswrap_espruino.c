@@ -220,7 +220,7 @@ On Puck.js v2.0 this will use the on-board PCT2075TP temperature sensor, but on
 other devices it may not be desperately well calibrated.
 
 While this is implemented on Espruino boards, it may not be implemented on other
-devices. If so it'll return NaN.
+devices. If so it'll return `NaN`.
 
  **Note:** This is not entirely accurate and varies by a few degrees from chip
  to chip. It measures the **die temperature**, so when connected to USB it could
@@ -256,7 +256,7 @@ for accurate measurements we'd recommend that you call this function several
 times and average the results.
 
 While this is implemented on Espruino boards, it may not be implemented on other
-devices. If so it'll return NaN.
+devices. If so it'll return `NaN`.
 
 ```
 var voltage = analogRead(A5) * E.getAnalogVRef(); // the voltage on A5
@@ -438,7 +438,7 @@ JsVarFloat jswrap_espruino_clip(JsVarFloat x, JsVarFloat min, JsVarFloat max) {
   "return" : ["float","The sum of the given buffer"],
   "typescript" : "sum(arr: string | number[] | ArrayBuffer): number;"
 }
-Sum the contents of the given Array, String or ArrayBuffer and return the result
+Sum the contents of the given `Array`, `String` or `ArrayBuffer` and return the result
 
 ```
 E.sum([1,2,3]) // returns 6
@@ -476,7 +476,7 @@ JsVarFloat jswrap_espruino_sum(JsVar *arr) {
   "return" : ["float","The variance of the given buffer"],
   "typescript" : "variance(arr: string | number[] | ArrayBuffer, mean: number): number;"
 }
-Work out the variance of the contents of the given Array, String or ArrayBuffer
+Work out the variance of the contents of the given `Array`, `String` or `ArrayBuffer`
 and return the result. This is equivalent to:
 
 ```
@@ -940,7 +940,7 @@ type ErrorFlag =
 Get and reset the error flags. Returns an array that can contain:
 
 `'FIFO_FULL'`: The receive FIFO filled up and data was lost. This could be state
-transitions for setWatch, or received characters.
+transitions for `setWatch`, or received characters.
 
 `'BUFFER_FULL'`: A buffer for a stream filled up and characters were lost. This
 can happen to any stream - Serial,HTTP,etc.
@@ -986,7 +986,7 @@ type Flag =
 Get Espruino's interpreter flags that control the way it handles your JavaScript
 code.
 
-* `deepSleep` - Allow deep sleep modes (also set by setDeepSleep)
+* `deepSleep` - Allow deep sleep modes (also set by `setDeepSleep`)
 * `pretokenise` - When adding functions, pre-minify them and tokenise reserved
   words
 * `unsafeFlash` - Some platforms stop writes/erases to interpreter memory to
@@ -996,7 +996,7 @@ code.
   cause filesystem damage if power is lost without the filesystem unmounted.
 * `jitDebug` - When JIT compiling, outputs debug info to the console
 * `onErrorSave` - (2v27+) when an uncaught error occurs, write it to a
-  file called `ERROR` in Storage (the file is not updated)
+  file called `ERROR` in `Storage` (the file is not updated)
 * `onErrorFlash` - (2v27+) when an uncaught error occurs, flash the red LED
   for 200ms (only on devices with a physical LED)
 
@@ -1082,10 +1082,10 @@ require("http").createServer(onPageRequest).listen(80);
   "return_object" : "ArrayBufferView",
   "typescript" : "toArrayBuffer(str: string): ArrayBuffer;"
 }
-Create an ArrayBuffer from the given string. This is done via a reference, not a
+Create an `ArrayBuffer` from the given string. This is done via a reference, not a
 copy - so it is very fast and memory efficient.
 
-Note that this is an ArrayBuffer, not a Uint8Array. To get one of those, do:
+Note that this is an `ArrayBuffer`, not a `Uint8Array`. To get one of those, do:
 `new Uint8Array(E.toArrayBuffer('....'))`.
 
 ```
@@ -1161,7 +1161,7 @@ Returns a `String` representing the data in the arguments.
 
 This creates a string from the given arguments in the same way as `E.toUint8Array`. If each argument is:
 
-* A String or an Array, each element is traversed and added as an 8 bit character
+* A `String` or an `Array`, each element is traversed and added as an 8 bit character
 * `{data : ..., count : N}` causes `data` to be repeated `count` times
 * `{callback : fn}` calls the function and adds the result
 * Anything else is converted to a character directly.
@@ -1236,7 +1236,7 @@ By default, strings in Espruino are standard 8 bit binary strings
 unless they contain Unicode chars or a `\u####` escape code
 that doesn't map to the range 0..255.
 
-However calling E.asUTF8 will convert one of those strings to
+However calling `E.asUTF8` will convert one of those strings to
 UTF8.
 
 ```
@@ -1271,7 +1271,7 @@ JsVar *jswrap_espruino_asUTF8(JsVar *str) {
   "return" : ["JsVar","A String"],
   "return_object" : "String"
 }
-Given a UTF8 String (see `E.asUTF8`) this returns the underlying representation
+Given a UTF8 `String` (see `E.asUTF8`) this returns the underlying representation
 of that String.
 
 ```
@@ -1304,9 +1304,9 @@ By default, strings in Espruino are standard 8 bit binary strings
 unless they contain Unicode chars or a `\u####` escape code
 that doesn't map to the range 0..255.
 
-This checks if a String is being treated by Espruino as a UTF8 String
+This checks if a `String` is being treated by Espruino as a UTF8 String
 
-See `E.asUTF8` to convert to a UTF8 String
+See `E.asUTF8` to convert to a UTF8 `String`
 
 **NOTE:** UTF8 is currently only available on Bangle.js devices
 */
@@ -1475,10 +1475,10 @@ See https://espruino.com/Saving for a full explanation.
 Code will be executed before `onInit()` and `E.on('init', ...)`.
 
 If `alwaysExec` is `false`/`undefined`, the code will be written to a file named `.bootcde`
-in Storage and will be executed at startup or after `load()`, but not after a call to `reset()`.
+in `Storage` and will be executed at startup or after `load()`, but not after a call to `reset()`.
 This is the same as the Web IDE's `To Flash` upload mode.
 
-If `alwaysExec` is `true`, the code is written to a file named `.bootrst` in Storage
+If `alwaysExec` is `true`, the code is written to a file named `.bootrst` in `Storage`
 and will be executed even after a call to `reset()`. This is useful if you're making
 something that you want to program, but you want some code that is always built in
 (for instance setting up a display or keyboard).
@@ -2125,7 +2125,7 @@ void jswrap_espruino_mapInPlace(JsVar *from, JsVar *to, JsVar *map, JsVarInt bit
     "lookupNoCase<T>(haystack: any[] | object | Function, needle: T, returnKey: true): T | undefined;"
   ]
 }
-Search in an Object, Array, or Function
+Search in an `Object`, `Array`, or `Function`
 
 ```
 var o = {Hello:1, World:2};
@@ -2202,7 +2202,7 @@ Math.random()==a // returns true
   "generate" : "jshGetRandomNumber",
   "return" : ["int32","A random number"]
 }
-Unlike 'Math.random()' which uses a pseudo-random number generator, this method
+Unlike `Math.random()` which uses a pseudo-random number generator, this method
 reads from the internal voltage reference several times, XOR-ing and rotating to
 try and make a relatively random value from the noise in the signal.
 
@@ -2272,7 +2272,7 @@ This replaces `Graphics.setColorHSB` and `Graphics.setBgColorHSB`. On devices
 with 24 bit colour it can be used as: `Graphics.setColor(E.HSBtoRGB(h, s, b))`,
 or on devices with 16 bit colour use `Graphics.setColor(E.HSBtoRGB(h, s, b, 16))`
 
-You can quickly set RGB items in an Array or Typed Array using
+You can quickly set RGB items in an `Array` or Typed Array using
 `array.set(E.HSBtoRGB(h, s, b, true), offset)`, which can be useful with arrays
 used with `require("neopixel").write`.
 
@@ -2822,7 +2822,7 @@ E.setRTCPrescaler(E.getRTCPrescaler(true));
 ```
 
 When changing the RTC prescaler, the RTC 'follower' counters are reset and it
-can take a second or two before readings from getTime are stable again.
+can take a second or two before readings from `getTime()` are stable again.
 
 To test, you can connect an input pin to a known frequency square wave and then
 use `setWatch`. If you don't have a frequency source handy, you can check

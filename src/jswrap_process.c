@@ -67,7 +67,7 @@ console - which may make debugging difficult!
   "generate_full" : "jsvNewFromString(JS_VERSION)",
   "return" : ["JsVar","The version of Espruino"]
 }
-Returns the version of Espruino as a String
+Returns the version of Espruino as a `String`
 
 ```
 process.version // e.g. returns "2v29"

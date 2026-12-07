@@ -198,7 +198,7 @@ JsVar *jswrap_crypto_SHAx(JsVar *message, int shaNum) {
   "ifdef" : "USE_CRYPTO"
 }
 
-Performs a SHA1 hash and returns the result as a 20 byte ArrayBuffer.
+Performs a SHA1 hash and returns the result as a 20 byte `ArrayBuffer`.
 
 **Note:** On some boards (currently only Espruino Original) there isn't space
 for a fully unrolled SHA1 implementation so a slower all-JS implementation is
@@ -223,7 +223,7 @@ toHex(require("crypto").SHA1("Hello")) // returns "f7ff9e8b7bb2e09b70935a5d785e0
   "ifdef" : "USE_SHA256"
 }
 
-Performs a SHA224 hash and returns the result as a 28 byte ArrayBuffer
+Performs a SHA224 hash and returns the result as a 28 byte `ArrayBuffer`
 
 ```
 function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
@@ -244,7 +244,7 @@ toHex(require("crypto").SHA224("Hello")) // returns "4149da18aa8bfc2b1e382c6c265
   "ifdef" : "USE_SHA256"
 }
 
-Performs a SHA256 hash and returns the result as a 32 byte ArrayBuffer
+Performs a SHA256 hash and returns the result as a 32 byte `ArrayBuffer`
 
 ```
 function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
@@ -265,7 +265,7 @@ toHex(require("crypto").SHA256("Hello")) // returns "185f8db32271fe25f561a6fc938
   "ifdef" : "USE_SHA512"
 }
 
-Performs a SHA384 hash and returns the result as a 48 byte ArrayBuffer
+Performs a SHA384 hash and returns the result as a 48 byte `ArrayBuffer`
 
 ```
 function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
@@ -287,7 +287,7 @@ toHex(require("crypto").SHA384("Hello")).substr(0,16) // returns "3519fe5ad2c596
   "ifdef" : "USE_SHA512"
 }
 
-Performs a SHA512 hash and returns the result as a 64 byte ArrayBuffer
+Performs a SHA512 hash and returns the result as a 64 byte `ArrayBuffer`
 
 ```
 function toHex(buf) { return [].map.call(new Uint8Array(buf), b=>(b+256).toString(16).slice(1)).join(""); }
