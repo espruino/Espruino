@@ -81,6 +81,7 @@
             Parser: Faster integer ++/-- (no temporary allocations), fix double block end on FOR loop syntax error, and use-after-free in `for(a in b)` error message
             String.split: Improve speed on larger strings using Iterators
             JSON: Add recursion check to stop potential stack overflow on heavily nested input JSON (fix #2808)
+            BLE: Make advertising parsing safer when parsing malformed data (fix #2813)
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
