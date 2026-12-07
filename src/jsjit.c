@@ -410,6 +410,7 @@ void jsjFactorArray() {
 
 /* If the Factor was something built-in, its value is returned (we pass this into FactorMember) */
 JsVar *jsjFactor() {
+  if (!jspCheckStackPosition()) return 0;
   JsVar *builtin = NULL;
   if (lex->tk==LEX_ID) {
     JsVar *name = jslGetTokenValueAsVar();
@@ -474,7 +475,6 @@ JsVar *jsjFactor() {
   } else if (lex->tk=='[') {
     jsjFactorArray();
   /*} else if (lex->tk==LEX_R_FUNCTION) {
-    if (!jspCheckStackPosition()) return 0;
     JSP_ASSERT_MATCH(LEX_R_FUNCTION);
     return jsjFunctionDefinition(true);*/
   } else if (lex->tk==LEX_R_THIS) {
@@ -484,10 +484,8 @@ JsVar *jsjFactor() {
       jsjcPush(0, JSJVT_JSVAR_NO_NAME); // a value, not a NAME
     }
   /*} else if (lex->tk==LEX_R_DELETE) {
-    if (!jspCheckStackPosition()) return 0;
     return jsjFactorDelete();
   } else if (lex->tk==LEX_R_TYPEOF) {
-    if (!jspCheckStackPosition()) return 0;
     return jsjFactorTypeOf();
   */} else if (lex->tk==LEX_R_VOID) {
     JSP_ASSERT_MATCH(LEX_R_VOID);
