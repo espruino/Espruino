@@ -354,7 +354,7 @@ with an array of APs found, each AP is an object with:
 
 Notes:
 * in order to perform the scan the station mode is turned on and remains on, use
-  Wifi.disconnect() to turn it off again, if desired.
+  `Wifi.disconnect()` to turn it off again, if desired.
 * only one scan can be in progress at a time.
 * on ESP32 and ESP8266 the callback is called with just the list of access
   points, `callback(ap_list)`, rather than `callback(err, ap_list)`.

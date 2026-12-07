@@ -2987,8 +2987,8 @@ before reading and disabling the hardware watch on BTN1).
 * `btnLoadTimeout` how many milliseconds does the home button have to be pressed
 for before the clock is reloaded? 1500ms default, or 0 means never.
 * `hapticTime` (2v30+) for haptic buzzes, how long should they last in ms? Default is 25ms - setting to 0 disables haptics entirely.
-* `beep` (2v30+) enable or disable whether 'Bangle.beep' does anything. Default is `true`.
-* `buzz` (2v30+) enable or disable whether 'Bangle.buzz' does anything. Default is `true`.
+* `beep` (2v30+) enable or disable whether `Bangle.beep` does anything. Default is `true`.
+* `buzz` (2v30+) enable or disable whether `Bangle.buzz` does anything. Default is `true`.
 * `manualWatchdog` if set, this disables automatic kicking of the watchdog timer
 from the interrupt (when the button isn't held). You will then have to manually
 call `E.kickWatchdog()` from your code or the watch will reset after ~5 seconds.
@@ -7011,7 +7011,7 @@ Bangle.setUI("updown", function (dir) {
 ```
 
 The first argument can also be an object, in which case more options can be
-specified`:
+specified:
 
 ```
 Bangle.setUI({

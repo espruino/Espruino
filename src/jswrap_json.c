@@ -47,7 +47,7 @@ An Object that handles conversion to and from the JSON data interchange format
   "return" : ["JsVar","A JSON string"]
 }
 Convert the given object into a JSON string which can subsequently be parsed
-with JSON.parse or eval.
+with `JSON.parse` or `eval`.
 
 **Note:** This differs from JavaScript's standard `JSON.stringify` in that:
 

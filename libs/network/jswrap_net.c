@@ -65,7 +65,7 @@ void jswrap_net_kill() {
   "class" : "url"
 }
 This class helps to convert URLs into Objects of information ready for
-http.request/get
+`http.request`/`http.get`
 */
 
 

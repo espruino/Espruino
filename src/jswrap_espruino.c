@@ -1236,7 +1236,7 @@ By default, strings in Espruino are standard 8 bit binary strings
 unless they contain Unicode chars or a `\u####` escape code
 that doesn't map to the range 0..255.
 
-However calling E.asUTF8 will convert one of those strings to
+However calling `E.asUTF8` will convert one of those strings to
 UTF8.
 
 ```
@@ -2202,7 +2202,7 @@ Math.random()==a // returns true
   "generate" : "jshGetRandomNumber",
   "return" : ["int32","A random number"]
 }
-Unlike 'Math.random()' which uses a pseudo-random number generator, this method
+Unlike `Math.random()` which uses a pseudo-random number generator, this method
 reads from the internal voltage reference several times, XOR-ing and rotating to
 try and make a relatively random value from the noise in the signal.
 
