@@ -150,33 +150,32 @@ void IRAM_ATTR gpio_intr_handler(void* arg){
 }
 
 void jshPinSetStateRange( Pin start, Pin end, JshPinState state ) {
-    for ( Pin p=start; p<=end; p++ ) {
-        jshPinSetState(p, state);
-    }
+  for ( Pin p=0;p<JSH_PIN_COUNT;p++ ) {
+    if (pinInfo[p].port==JSH_PORTD && pinInfo[p].pin>=start && pinInfo[p].pin<=end)
+      jshPinSetState(p, state);
+  }
 }
 
 void jshPinDefaultPullup() {
-#ifdef CONFIG_IDF_TARGET_ESP32C3
-
-#else
-  // 6-11 are used by Flash chip
-  // 32-33 are routed to rtc for xtal
-  // 16-17 are used for PSRAM (future use)
-  // 34-39 are input-only
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  // not touched: 6-11 flash, 16-17 PSRAM (WROVER), 34-39 input-only
+  // note: GPIO0 is NEGATED (BTN1) -> IN_PULLUP becomes a physical pull-down
   jshPinSetStateRange(0,0,JSHPINSTATE_GPIO_IN_PULLUP);
   jshPinSetStateRange(12,15,JSHPINSTATE_GPIO_IN_PULLUP);
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-  // GPIO19/20 are native USB D-/D+ on ESP32-S3. Reconfiguring them can
-  // disable the USB Serial/JTAG device.
-  jshPinSetStateRange(18,18,JSHPINSTATE_GPIO_IN_PULLUP);
-#else
   jshPinSetStateRange(18,19,JSHPINSTATE_GPIO_IN_PULLUP);
-  #if defined(CONFIG_RTC_CLK_SRC_INT_RC)
-    jshPinSetStateRange(32,33,JSHPINSTATE_GPIO_IN_PULLUP);
-  #endif
-#endif
   jshPinSetStateRange(21,22,JSHPINSTATE_GPIO_IN_PULLUP);
   jshPinSetStateRange(25,27,JSHPINSTATE_GPIO_IN_PULLUP);
+  #if defined(CONFIG_RTC_CLK_SRC_INT_RC)
+  jshPinSetStateRange(32,33,JSHPINSTATE_GPIO_IN_PULLUP); // free without external 32k crystal
+  #endif
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  // not touched: 19/20 USB, 22-25 don't exist, 26-32 flash/PSRAM, 33-37 octal flash/PSRAM
+  jshPinSetStateRange(0,0,JSHPINSTATE_GPIO_IN_PULLUP);
+  jshPinSetStateRange(12,15,JSHPINSTATE_GPIO_IN_PULLUP);
+  jshPinSetStateRange(18,18,JSHPINSTATE_GPIO_IN_PULLUP);
+  jshPinSetStateRange(21,21,JSHPINSTATE_GPIO_IN_PULLUP);
+#else
+  // ESP32-C3 and others: no default pulls
 #endif
 }
 
