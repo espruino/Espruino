@@ -45,6 +45,20 @@
 #include "jsinteractive.h"
 #include "jsflags.h"
 #include "esp_heap_caps.h"
+#include "esp_memory_utils.h"
+#include "sdkconfig.h"
+
+#if CONFIG_IDF_TARGET_ESP32C3 && CONFIG_ESP_SYSTEM_MEMPROT_FEATURE
+#if CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK
+#error "JIT on ESP32-C3 with memory protection needs CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=n"
+#endif
+/* Memory protection makes internal SRAM above the I/D split line (the heap, so also the
+JsVars) writable on the data bus but not executable on the instruction bus. It isn't
+locked, so we allow execution there only while JIT code runs */
+#include "esp_memprot.h"
+#include "esp_private/esp_memprot_internal.h"
+#define JSJRV_EXEC_WINDOW
+#endif
 
 #define JSJRV_STACK_WORDS 64 // max items on the JIT stack
 #define JSJRV_FRAME_SIZE (JSJRV_STACK_WORDS*4 + 32) // + ra,s1..s5 save area at the top of the frame (keeps sp 16 byte aligned)
@@ -502,7 +516,21 @@ void jsjcReturnFreeReg(int reg) {
   jit->regsInUse &= ~(1<<reg);
 }
 
-/// Execute code created by jsjcStop: copy code to IRAM (32 bit writes only) and data to RAM, then call it
+/// Call JIT code (on C3 with memory protection, allow execution from the heap while it runs)
+static JsVar *jsjcRiscvRun(JsVar *(*fn)(unsigned char *), unsigned char *data) {
+#ifdef JSJRV_EXEC_WINDOW
+  uint32_t oldFlags = MEMPROT_OP_NONE; // nested calls restore what the outer call set
+  esp_mprot_get_pms_area(MEMPROT_PMS_AREA_IRAM0_3, &oldFlags, DEFAULT_CPU_NUM);
+  esp_mprot_set_pms_area(MEMPROT_PMS_AREA_IRAM0_3, MEMPROT_OP_READ | MEMPROT_OP_EXEC, DEFAULT_CPU_NUM);
+  JsVar *result = fn(data);
+  esp_mprot_set_pms_area(MEMPROT_PMS_AREA_IRAM0_3, oldFlags, DEFAULT_CPU_NUM);
+  return result;
+#else
+  return fn(data);
+#endif
+}
+
+/// Execute code created by jsjcStop: run it in place if possible, otherwise copy code to IRAM (32 bit writes only) and data to RAM, then call it
 JsVar *jsjcRiscvCallFunction(JsVar *functionCode) {
   unsigned char *p = (unsigned char *)jsvGetFlatStringPointer(functionCode);
   if (!p) return 0;
@@ -510,7 +538,25 @@ JsVar *jsjcRiscvCallFunction(JsVar *functionCode) {
   size_t codeLen = (size_t)p[0] | ((size_t)p[1]<<8) | ((size_t)p[2]<<16) | ((size_t)p[3]<<24);
   if ((codeLen&3) || 4+codeLen > len) return 0;
   size_t dataLen = len - 4 - codeLen;
+#if CONFIG_IDF_TARGET_ESP32C3
+  /* ESP32-C3: internal SRAM is mapped on the data and the instruction bus at a fixed
+  offset, so we can run the code where it is */
+  if (!((size_t)p & 3) && esp_ptr_in_diram_dram(p) && esp_ptr_in_diram_dram(p+len-1)) {
+    __asm__ __volatile__("fence\n fence.i" ::: "memory");
+    JsVar *(*fnInPlace)(unsigned char *) = (JsVar *(*)(unsigned char *))esp_ptr_diram_dram_to_iram(p+4);
+    return jsjcRiscvRun(fnInPlace, p+4+codeLen);
+  }
+#endif
+#ifdef JSJRV_EXEC_WINDOW
+  // no executable heap: use internal RAM on the data bus and run it via the instruction bus
+  uint32_t *code = heap_caps_malloc(codeLen, MALLOC_CAP_INTERNAL | MALLOC_CAP_32BIT);
+  if (code && !esp_ptr_in_diram_dram(code)) {
+    heap_caps_free(code);
+    code = 0;
+  }
+#else
   uint32_t *code = heap_caps_malloc(codeLen, MALLOC_CAP_EXEC | MALLOC_CAP_32BIT);
+#endif
   unsigned char *data = dataLen ? heap_caps_malloc(dataLen, MALLOC_CAP_8BIT) : 0;
   if (!code || (dataLen && !data)) {
     heap_caps_free(code);
@@ -523,8 +569,12 @@ JsVar *jsjcRiscvCallFunction(JsVar *functionCode) {
     code[i] = (uint32_t)src[0] | ((uint32_t)src[1]<<8) | ((uint32_t)src[2]<<16) | ((uint32_t)src[3]<<24);
   if (dataLen) memcpy(data, p+4+codeLen, dataLen);
   __asm__ __volatile__("fence\n fence.i" ::: "memory"); // make sure the code is written before we execute it
+#ifdef JSJRV_EXEC_WINDOW
+  JsVar *(*fn)(unsigned char *) = (JsVar *(*)(unsigned char *))esp_ptr_diram_dram_to_iram(code);
+#else
   JsVar *(*fn)(unsigned char *) = (JsVar *(*)(unsigned char *))code;
-  JsVar *result = fn(data);
+#endif
+  JsVar *result = jsjcRiscvRun(fn, data);
   heap_caps_free(code);
   heap_caps_free(data);
   return result;

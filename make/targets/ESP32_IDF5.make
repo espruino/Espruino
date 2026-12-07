@@ -84,17 +84,6 @@ $(CMAKEFILE):
 $(PROJ_NAME).bin: $(CMAKEFILE) $(PLATFORM_CONFIG_FILE) $(PININFOFILE).h $(PININFOFILE).c $(WRAPPERFILE)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/sdkconfig.defaults $(BINDIR)
 	$(Q)cat ${ROOT}/targets/esp32/IDF5/${SDKCONFIG} >> $(BINDIR)/sdkconfig.defaults
-ifdef ESP32_QEMU
-	$(Q)echo "CONFIG_SPIRAM_MEMTEST=n" >> $(BINDIR)/sdkconfig.defaults # slow in QEMU
-ifeq ($(CHIP),ESP32S3)
-	$(Q)echo "CONFIG_ESP_CONSOLE_SECONDARY_NONE=y" >> $(BINDIR)/sdkconfig.defaults # no USB Serial/JTAG in QEMU
-endif
-endif
-ifeq ($(USE_JIT),1)
-ifneq ($(filter $(CHIP),ESP32S3 ESP32C3),)
-	$(Q)echo "CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=n" >> $(BINDIR)/sdkconfig.defaults # JIT needs executable heap (MALLOC_CAP_EXEC)
-endif
-endif
 	##$(Q)cp ${ROOT}/targets/esp32/IDF5/${SDKCONFIG} $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/CMakeLists.txt $(BINDIR)
 	$(Q)cp ${ROOT}/targets/esp32/IDF5/partitions.csv $(BINDIR)
