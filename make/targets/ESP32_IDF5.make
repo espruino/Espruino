@@ -91,7 +91,7 @@ ifeq ($(CHIP),ESP32S3)
 endif
 endif
 ifeq ($(USE_JIT),1)
-ifeq ($(CHIP),ESP32S3)
+ifneq ($(filter $(CHIP),ESP32S3 ESP32C3),)
 	$(Q)echo "CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=n" >> $(BINDIR)/sdkconfig.defaults # JIT needs executable heap (MALLOC_CAP_EXEC)
 endif
 endif

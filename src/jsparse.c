@@ -769,6 +769,8 @@ NO_INLINE JsVar *jspeFunctionCall(JsVar *function, JsVar *functionName, JsVar *t
           if (functionIsJIT) {
 #ifdef ESPR_JIT_XTENSA
             returnVar = jsjcXtensaCallFunction(functionCode);
+#elif defined(ESPR_JIT_RISCV)
+            returnVar = jsjcRiscvCallFunction(functionCode);
 #else
             void *nativePtr = jsvGetFlatStringPointer(functionCode);
             if (nativePtr)

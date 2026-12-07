@@ -31,6 +31,10 @@ JsVar *jsjParseFunction();
 // execute code returned by jsjParseFunction (see targets/esp32/jsjitc_xtensa.c)
 JsVar *jsjcXtensaCallFunction(JsVar *functionCode);
 #endif
+#ifdef ESPR_JIT_RISCV
+// execute code returned by jsjParseFunction (see targets/esp32/jsjitc_riscv.c)
+JsVar *jsjcRiscvCallFunction(JsVar *functionCode);
+#endif
 
 #endif /* JSJIT_H_ */
 #endif /* ESPR_JIT */
