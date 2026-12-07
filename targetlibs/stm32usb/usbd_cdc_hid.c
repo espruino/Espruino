@@ -461,7 +461,7 @@ static uint8_t  USBD_CDC_Setup (USBD_HandleTypeDef *pdev,
         CDC_Control_FS(req->bRequest, (uint8_t *)handle->data, req->wLength);
         USBD_CtlSendData (pdev,
                             (uint8_t *)handle->data,
-                            req->wLength);
+                            MIN(req->wLength, sizeof(handle->data)));
       }
       else
       {
@@ -470,7 +470,7 @@ static uint8_t  USBD_CDC_Setup (USBD_HandleTypeDef *pdev,
 
         USBD_CtlPrepareRx (pdev,
                            (uint8_t *)handle->data,
-                           req->wLength);
+                           MIN(req->wLength, sizeof(handle->data)));
       }
 
     }
