@@ -67,7 +67,7 @@ typedef enum {
 // reads. Telling the compiler to pack the structs defeats that, so we have to take it out.
 #define PACKED_JSW_SYM
 #endif
-#if defined(__arm64__)
+#if defined(__arm64__) || defined(__aarch64__)
 #undef PACKED_JSW_SYM
 #define PACKED_JSW_SYM __attribute__((aligned(2)))
 #endif
