@@ -73,3 +73,24 @@ void ets_bzero(void *s, size_t n);
     } while (0)
 
 #endif
+
+#ifdef ESPR_EXCEPTION_HANDLER
+#include <xtensa/corebits.h>
+/* Frame that the ROM's _xtos_c_wrapper_handler passes to a C exception
+ * handler (same layout the NONOS SDK 3.x load_non_32_wide_handler uses).
+ * a1 (stack pointer) is not part of the frame. */
+typedef struct {
+    uint32_t epc;
+    uint32_t ps;
+    uint32_t sar;
+    uint32_t unused;
+    uint32_t a0;
+    uint32_t a2_15[14];   /* a2..a15 */
+    uint32_t cause;
+} EsprExcFrame;
+typedef void (*EsprExcHandler)(EsprExcFrame *frame, int cause);
+/* ROM function, returns the previously registered C handler */
+extern EsprExcHandler _xtos_set_exception_handler(int cause, EsprExcHandler handler);
+void esp8266_exception_handler_init(void);
+void esp8266_exception_handler_idle(void);
+#endif

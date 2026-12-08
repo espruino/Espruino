@@ -350,11 +350,86 @@ uint32 user_rf_cal_sector_set(void) {
   return rf_cal_sec;
 }
 
+#ifdef ESPR_EXCEPTION_HANDLER
+/* LoadStoreError (EXCCAUSE 3) is raised for 8/16 bit loads from IRAM or
+ * memory-mapped flash (0x40000000..0x402FFFFF). Instead of skipping the
+ * instruction we emulate L8UI/L16UI/L16SI with an aligned 32 bit read and
+ * resume after it, so the interrupted code gets the correct value.
+ * Everything else (stores, loads into a0/a1, other opcodes) is passed to
+ * the previously registered handler, i.e. the SDK's fatal exception
+ * handler, so behaviour stays as before for real bugs.
+ * Runs in exception context: no JsVars, no printf, must live in IRAM. */
+static EsprExcHandler esp8266_prev_lse_handler;
+static volatile uint32_t esp8266_lse_count;     // number of emulated loads
+static volatile uint32_t esp8266_lse_pc;        // PC of last emulated load
+static volatile uint32_t esp8266_lse_addr;      // address of last emulated load
+static uint32_t esp8266_lse_reported;           // count already reported
+
+static void __attribute__((section(".iram1.text")))
+esp8266_load_store_handler(EsprExcFrame *frame, int cause) {
+  uint32_t pc = frame->epc;
+  uint32_t vaddr;
+  __asm__ volatile ("rsr %0, excvaddr" : "=r"(vaddr));
+
+  /* fetch the 3 instruction bytes using aligned 32 bit reads only */
+  uint32_t base = pc & ~3u;
+  uint32_t shift = (pc & 3) * 8;
+  uint32_t w0 = *(volatile uint32_t *)base;
+  uint32_t insn = w0;
+  if (shift) {
+    uint32_t w1 = *(volatile uint32_t *)(base + 4);
+    insn = (w0 >> shift) | (w1 << (32 - shift));
+  }
+  uint32_t op0 = insn & 0xF;          // 2 = LSAI group
+  uint32_t t   = (insn >> 4) & 0xF;   // target register
+  uint32_t r   = (insn >> 12) & 0xF;  // 0=L8UI 1=L16UI 9=L16SI
+
+  if (op0 != 2 || t < 2 || !(r == 0 || r == 1 || r == 9)) {
+    esp8266_prev_lse_handler(frame, cause);  // not ours: old behaviour
+    return;
+  }
+
+  uint32_t val = *(volatile uint32_t *)(vaddr & ~3u) >> ((vaddr & 3) * 8);
+  if (r == 0) {
+    val &= 0xFF;                                   // L8UI
+  } else if (r == 1) {
+    val &= 0xFFFF;                                 // L16UI
+  } else {
+    val = (uint32_t)(((int32_t)(val << 16)) >> 16); // L16SI, sign extend
+  }
+  frame->a2_15[t - 2] = val;
+  frame->epc = pc + 3;                 // L8UI/L16UI/L16SI are always 3 bytes
+
+  esp8266_lse_count++;
+  esp8266_lse_pc = pc;
+  esp8266_lse_addr = vaddr;
+}
+
+void esp8266_exception_handler_init(void) {
+  esp8266_prev_lse_handler = _xtos_set_exception_handler(
+      EXCCAUSE_LOAD_STORE_ERROR, esp8266_load_store_handler);
+}
+
+/* Called from jshIdle(): report emulated loads outside exception context */
+void esp8266_exception_handler_idle(void) {
+  uint32_t count = esp8266_lse_count;
+  if (count != esp8266_lse_reported) {
+    esp8266_lse_reported = count;
+    jsWarn("ESP8266: emulated narrow flash/IRAM read (count %d, PC 0x%x, addr 0x%x)",
+           (int)count, (int)esp8266_lse_pc, (int)esp8266_lse_addr);
+  }
+}
+#endif // ESPR_EXCEPTION_HANDLER
+
 /**
  * The main entry point in an ESP8266 application.
  * It is where the logic of ESP8266 starts.
  */
 void user_init() {
+#ifdef ESPR_EXCEPTION_HANDLER
+  // EXCCAUSE_UNALIGNED (9) is not handled: unaligned 32 bit accesses are bugs
+  esp8266_exception_handler_init();
+#endif
   system_timer_reinit(); // use microsecond os_timer_*
 
   user_uart_init();
