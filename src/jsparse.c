@@ -218,8 +218,13 @@ void jspeiLoadScopesFromVar(JsVar *arr) {
 }
 // -----------------------------------------------
 /// Check that we have enough stack to recurse. Return true if all ok, error if not.
+#ifdef ESP32
+#define JSP_STACK_LEEWAY 2048 // creating the exception message (vcbprintf) needs more than 512 bytes of stack on ESP32
+#else
+#define JSP_STACK_LEEWAY 512
+#endif
 bool jspCheckStackPosition() {
-  if (jsuGetFreeStack() < 512) { // giving us 512 bytes leeway
+  if (jsuGetFreeStack() < JSP_STACK_LEEWAY) { // giving us some bytes leeway
     jsExceptionHere(JSET_ERROR, "Too much recursion - the stack is about to overflow");
     jspSetInterrupted(true);
     return false;

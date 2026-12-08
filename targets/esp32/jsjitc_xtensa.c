@@ -61,6 +61,7 @@ locked, so we allow execution there only while JIT code runs */
 #define JSJXT_EXEC_WINDOW
 #endif
 
+#define JSJ_MIN_FREE_STACK 2048 // C stack we need left before running JIT code
 #define JSJXT_STACK_WORDS 64 // max items on the JIT stack
 #define JSJXT_FRAME_SIZE (JSJXT_STACK_WORDS*4 + 32) // + 32 bytes register save area at the top of the frame
 #define JSJXT_DATA_REG XT_A2 // holds the address of the data area
@@ -204,7 +205,8 @@ JsVar *jsjcStop() {
       jsvStringIteratorSetCharAndNext(&dst, 0);
     if (jitData) jsjcXtCopy(&dst, jitData);
     jsvStringIteratorFree(&dst);
-  }
+  } else if (!jspHasError()) // otherwise the function silently falls back to the interpreter
+    jsExceptionHere(JSET_ERROR, "JIT: not enough contiguous memory for %d bytes of code+data", (int)(4 + codeLenPadded + dataLen));
   jsvStringIteratorFree(&jit->codeIt);
   jsvUnLock(jit->code);
   jit->code = 0;
@@ -568,6 +570,13 @@ static JsVar *jsjcXtensaRun(JsVar *(*fn)(unsigned char *), unsigned char *data) 
 
 /// Execute code created by jsjcStop: run it in place if possible, otherwise copy code to IRAM (32 bit writes only) and data to RAM, then call it
 JsVar *jsjcXtensaCallFunction(JsVar *functionCode) {
+  /* Each nested JIT call needs about 0.5KB of C stack, and jspeFunctionCall only checks for
+  512 bytes left - not enough to create the 'Too much recursion' exception afterwards
+  (crash with deep JIT recursion). So stop earlier, while there is room for the exception */
+  if (jsuGetFreeStack() < JSJ_MIN_FREE_STACK) {
+    jsExceptionHere(JSET_ERROR, "Too much recursion - the stack is about to overflow");
+    return 0; // no jspSetInterrupted: the exception unwinds the JIT calls and try/catch still works
+  }
   unsigned char *p = (unsigned char *)jsvGetFlatStringPointer(functionCode);
   if (!p) return 0;
   size_t len = jsvGetStringLength(functionCode);

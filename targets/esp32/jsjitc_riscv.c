@@ -48,6 +48,8 @@
 #include "esp_memory_utils.h"
 #include "sdkconfig.h"
 
+#define JSJ_MIN_FREE_STACK 2048 // C stack we need left before running JIT code
+
 #if CONFIG_IDF_TARGET_ESP32C3 && CONFIG_ESP_SYSTEM_MEMPROT_FEATURE
 #if CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK
 #error "JIT on ESP32-C3 with memory protection needs CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=n"
@@ -182,7 +184,8 @@ JsVar *jsjcStop() {
     jsjcRvCopy(&dst, jit->code);
     if (jitData) jsjcRvCopy(&dst, jitData);
     jsvStringIteratorFree(&dst);
-  }
+  } else if (!jspHasError()) // otherwise the function silently falls back to the interpreter
+    jsExceptionHere(JSET_ERROR, "JIT: not enough contiguous memory for %d bytes of code+data", (int)(4 + codeLen + dataLen));
   jsvStringIteratorFree(&jit->codeIt);
   jsvUnLock(jit->code);
   jit->code = 0;
@@ -532,6 +535,13 @@ static JsVar *jsjcRiscvRun(JsVar *(*fn)(unsigned char *), unsigned char *data) {
 
 /// Execute code created by jsjcStop: run it in place if possible, otherwise copy code to IRAM (32 bit writes only) and data to RAM, then call it
 JsVar *jsjcRiscvCallFunction(JsVar *functionCode) {
+  /* Each nested JIT call needs about 0.5KB of C stack, and jspeFunctionCall only checks for
+  512 bytes left - not enough to create the 'Too much recursion' exception afterwards
+  (crash with deep JIT recursion). So stop earlier, while there is room for the exception */
+  if (jsuGetFreeStack() < JSJ_MIN_FREE_STACK) {
+    jsExceptionHere(JSET_ERROR, "Too much recursion - the stack is about to overflow");
+    return 0; // no jspSetInterrupted: the exception unwinds the JIT calls and try/catch still works
+  }
   unsigned char *p = (unsigned char *)jsvGetFlatStringPointer(functionCode);
   if (!p) return 0;
   size_t len = jsvGetStringLength(functionCode);
