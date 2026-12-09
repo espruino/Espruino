@@ -31,6 +31,7 @@
 #endif
 #if defined(USE_ESP32)
   #include "network_esp32.h"
+  #include "jswrap_esp32_network.h"
 #endif
 #if defined(LINUX)
   #include "network_linux.h"
@@ -156,6 +157,16 @@ unsigned long networkFlipIPAddress(unsigned long addr) {
       ((addr&0xFF00)<<8) |
       ((addr&0xFF0000)>>8) |
       ((addr&0xFF000000)>>24);
+}
+
+JsVar *networkIPtoString(JsNetIPAddress ip) {
+  if (ip.isIPv6) {
+    uint16_t *x = (uint16_t*)&ip.addr;
+    return jsvVarPrintf("%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x", x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7]);
+  } else {
+    uint8_t *x = (uint8_t*)&ip.addr;
+    return jsvVarPrintf("%d.%d.%d.%d", x[0],x[1],x[2],x[3]);
+  }
 }
 
 /**
@@ -764,4 +775,80 @@ int netSend(JsNetwork *net, SocketType socketType, int sckt, const void *buf, si
   {
     return net->send(net, socketType, sckt, buf, len);
   }
+}
+
+/// Add a new networking event to the queue with a buffer of data (or ptr=NULL for no data)
+void jsnet_queue_pending(NETPending netp, uint8_t *ptr, size_t len) {
+  assert(len+1 <= IOEVENT_MAX_LEN);
+  if (len > IOEVENT_MAX_LEN-1)
+    len = IOEVENT_MAX_LEN-1;
+  // check to ensure we have space for the data we're adding
+  if (!jshHasEventSpaceForChars(len+1)) {
+    jsErrorFlags |= JSERR_RX_FIFO_FULL;
+    return;
+  }
+  uint8_t buf[IOEVENT_MAX_LEN];
+  buf[0] = netp;
+  if (ptr && len) memcpy(&buf[1], ptr, len);
+  jshPushEvent(EV_NETWORK_PENDING, buf, len+1);
+}
+
+/// Handle events sent from the networking stack to the ioBuffer, to be pushed into JavaScript
+bool jsnet_exec_pending(uint8_t *buffer, size_t bufferLen) {
+  if (bufferLen<1) return false;
+  NETPending netp = (NETPending)buffer[0];
+  buffer++;
+  bufferLen--;
+#if defined(USE_ESP32) // for now - however hopefully extend to other devices
+  switch (netp) {
+    case NETP_STA_CONNECTED: if (bufferLen==sizeof(NETPendingSTAConnected)) {
+      NETPendingSTAConnected *evt = (NETPendingSTAConnected*)buffer;
+      // Publish the on("associated") event to any one who has registered an interest.
+      JsVar *o = jsvNewObject();
+      jsvObjectSetStringChild(o, "ssid", evt->ssid);
+      jsvObjectSetStringChild(o, "mac", evt->mac);
+      jsvObjectSetIntChild(o, "channel", evt->channel);
+      sendWifiEvent("#onassociated", o);
+      jsvUnLock(o);
+      break;
+    }
+    case NETP_STA_DISCONNECTED: if (bufferLen==sizeof(NETPendingSTAConnected)) {
+      NETPendingSTAConnected *evt = (NETPendingSTAConnected*)buffer;
+      /* If we were connecting, JS_EVENT_NET_STA_CONNECT was set. If we fail (eg this event is fired) then we
+        should call the callback with the first argument as the error */
+      JsVar *v = jsvNewFromString(wifiReasonToString(evt->reason));
+      jsiQueueObjectCallbacks(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP, &v, 1);
+      jsvUnLock(v);
+      jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP);
+      // now call the disconnect callback
+      jsiQueueObjectCallbacks(execInfo.hiddenRoot, JS_EVENT_NET_STA_DISCONNECT, &v, 1);
+      jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_DISCONNECT);
+      // Publish the on("disconnected") event to any one who has registered an interest.
+      JsVar *o = jsvNewObject();
+      jsvObjectSetStringChild(o, "ssid", evt->ssid);
+      jsvObjectSetStringChild(o, "mac", evt->mac);
+      jsvObjectSetIntChild(o, "reason", evt->reason);
+      jsvObjectSetStringChild(o, "msg", wifiReasonToString(evt->reason));
+      sendWifiEvent("#ondisconnected", o);
+      jsvUnLock(o);
+      break;
+    }
+    case NETP_STA_GOT_IP: if (bufferLen==sizeof(NETPendingSTAGotIP)) {
+      NETPendingSTAGotIP *evt = (NETPendingSTAGotIP*)buffer;
+      JsVar *o = jsvNewObject();
+      char temp[40]; // max: "xxx.xxx.xxx.xxx\0"
+      jsvObjectSetChildAndUnLock(o, "ip", networkIPtoString(evt->ip));
+      jsvObjectSetChildAndUnLock(o, "netmask", networkIPtoString(evt->netmask));
+      jsvObjectSetChildAndUnLock(o, "gw", networkIPtoString(evt->gateway));
+      JsVar *params[] = { jsvNewNull(), o };
+      jsiQueueObjectCallbacks(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP, params, 2);
+      jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP);
+      sendWifiEvent("#onconnected", o);
+      jsvUnLockMany(2, params); // params[1] is o
+      break;
+    }
+    default: jsWarn("jsnet_exec_pending: unhandled event %d (len %d)", netp, bufferLen);
+  }
+#endif
+  return true;
 }

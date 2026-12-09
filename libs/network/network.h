@@ -86,6 +86,12 @@ typedef struct JsNetwork {
   int (*send)(struct JsNetwork *net, SocketType socketType, int sckt, const void *buf, size_t len);
 } PACKED_FLAGS JsNetwork;
 
+/// IP address for Espruino events
+typedef struct {
+  bool isIPv6;
+  uint8_t addr[16]; // use only first 4 for IPv4
+} JsNetIPAddress;
+
 /// Header applied to all UDP packets when they are received
 typedef struct {
   uint8_t host[4];   //< host data sent from
@@ -105,6 +111,8 @@ void networkFree(JsNetwork *net);
 JsNetwork *networkGetCurrent(); ///< Get the currently active network structure. can be 0!
 // ---------------------------------------------------------
 
+
+
 /// Use this for getting the hostname, as it parses the name to see if it is an IP address first
 void networkGetHostByName(JsNetwork *net, char * hostName, uint32_t* out_ip_addr);
 uint32_t networkParseIPv4Address(const char *ip);
@@ -117,6 +125,8 @@ JsVar *networkGetAddressAsString(const unsigned char *ip, int nBytes, unsigned i
 void networkPutAddressAsString(JsVar *object, const char *name,  unsigned char *ip, int nBytes, unsigned int base, char separator);
 /** Some devices (CC3000) store the IP address with the first element last, so we must flip it */
 unsigned long networkFlipIPAddress(unsigned long addr);
+/** Convert the given address to a String (JsVar) */
+JsVar *networkIPtoString(JsNetIPAddress ip);
 
 /// Check for any errors and try and recover (CC3000 only really)
 bool netCheckError(JsNetwork *net);
@@ -135,5 +145,33 @@ void netGetHostByName(JsNetwork *net, char * hostName, uint32_t* out_ip_addr);
 
 int netRecv(JsNetwork *net, SocketType socketType, int sckt, void *buf, size_t len);
 int netSend(JsNetwork *net, SocketType socketType, int sckt, const void *buf, size_t len);
+
+// -------------------------------------------------------------------
+#define JS_EVENT_NET_STA_GOT_IP JS_EVENT_PREFIX"net_sta_ip"
+#define JS_EVENT_NET_STA_DISCONNECT JS_EVENT_PREFIX"net_sta_discon"
+typedef enum {
+  NETP_NONE,
+  NETP_STA_CONNECTED, // see NETPendingSTAConnected
+  NETP_STA_DISCONNECTED, // see NETPendingSTAConnected
+  NETP_STA_GOT_IP, // see NETPendingSTAGotIP
+} NETPending;
+
+typedef struct {
+  char ssid[33]; // 32+/0
+  char mac[13]; // 12+/0
+  uint8_t channel;
+  uint8_t reason; // disconnect reason
+} NETPendingSTAConnected; // or disconnected
+
+typedef struct {
+  JsNetIPAddress ip;
+  JsNetIPAddress netmask;
+  JsNetIPAddress gateway;
+} NETPendingSTAGotIP;
+
+/// Add a new networking event to the queue with a buffer of data (or ptr=NULL for no data)
+void jsnet_queue_pending(NETPending netp, uint8_t *ptr, size_t len);
+/// Handle events sent from the networking stack to the ioBuffer, to be pushed into JavaScript
+bool jsnet_exec_pending(uint8_t *buffer, size_t bufferLen);
 
 #endif // _NETWORK_H

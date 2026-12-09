@@ -31,6 +31,9 @@
 #ifdef USE_FILESYSTEM
 #include "jswrap_file.h" // for Packet Transfer IO
 #endif
+#ifdef USE_NET
+#include "network.h" // jsnet_exec_pending
+#endif
 #ifdef BLUETOOTH
 #include "bluetooth.h"
 #include "bluetooth_common.h"
@@ -2324,6 +2327,10 @@ void jsiIdle() {
 #ifdef BLUETOOTH
     } else if (eventType == EV_BLUETOOTH_PENDING) {
       maxEvents -= jsble_exec_pending(eventData, eventLen);
+#endif
+#ifdef USE_NET
+    } else if (eventType == EV_NETWORK_PENDING) {
+      maxEvents -= jsnet_exec_pending(eventData, eventLen);
 #endif
 #ifdef BANGLEJS
     } else if (eventType == EV_BANGLEJS) {

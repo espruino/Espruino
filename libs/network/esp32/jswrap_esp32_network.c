@@ -58,12 +58,6 @@ static void queueWifiCallbackAndUnLock(
   JsVar *argument2       //!< JsVar to pass as argument (will be freed)
 );
 
-// A callback function to be invoked on a disconnect response.
-static JsVar *g_jsDisconnectCallback;
-
-// A callback function to be invoked when we have an IP address.
-static JsVar *g_jsGotIpCallback;
-
 // A callback function to be invoked on ping responses.
 static JsVar *g_jsPingCallback;
 
@@ -240,6 +234,35 @@ const char *wifiEventToString(int e) {
   }
 }
 
+JsNetIPAddress wifiIPtoEspruino(const ip_addr_t *ip) {
+  JsNetIPAddress o = {0};
+#if CONFIG_LWIP_IPV6
+  if (IP_IS_V6(ipAddr)) {
+    o.isIPv6 = true;
+    memcpy(o.addr, &ip->addr, 16);
+  } else
+#endif
+  {
+    memcpy(o.addr, &ip->addr, 4);
+  }
+  return o;
+}
+
+JsNetIPAddress wifiIP4toEspruino(const esp_ip4_addr_t *ip) {
+  JsNetIPAddress o = {0};
+  memcpy(o.addr, &ip->addr, 4);
+  return o;
+}
+
+#if CONFIG_LWIP_IPV6
+JsNetIPAddress wifiIP6toEspruino(const esp_ip6_addr_t *ip) {
+  JsNetIPAddress o = {0};
+  o.isIPv6 = true;
+  memcpy(o.addr, &ip->addr, 16);
+  return o;
+}
+#endif
+
 // Convert an IP address to a string. Returns 0 on failure
 JsVar *ipToString(const ip_addr_t *ipAddr) {
   if (!ipAddr) return jsvNewNull();
@@ -358,7 +381,7 @@ static JsVar *getWifiModule() {
  * Invoke the JavaScript callback to notify the program that an ESP8266
  * WiFi event has occurred.
  */
-static void sendWifiEvent(
+void sendWifiEvent(
     const char *eventName, //!< The ESP32 WiFi event type.
     JsVar *jsDetails  //!< The JS object to be passed as a parameter to the callback.
 ) {
@@ -405,28 +428,12 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
     } else {
       g_isStaConnected = false; // Flag as disconnected
       g_lastEventStaDisconnected = *disconnected; // Save the last disconnected info
-      if (jsvIsFunction(g_jsDisconnectCallback)) {
-        jsiQueueEvents(NULL, g_jsDisconnectCallback, NULL, 0);
-        jsvUnLock(g_jsDisconnectCallback);
-        g_jsDisconnectCallback = NULL;
-      }
-      JsVar *jsDetails = jsvNewObject();
-
-      char temp[33];
-      memcpy(temp, disconnected->ssid, 32);
-      temp[32] = '\0';
-      jsvObjectSetStringChild(jsDetails, "ssid", temp);
-      sprintf(temp, MACSTR, MAC2STR(disconnected->bssid));
-      jsvObjectSetStringChild(jsDetails, "mac", temp);
-      sprintf(temp, "%d",disconnected->reason);
-      jsvObjectSetStringChild(jsDetails, "reason", temp);
-      jsvObjectSetStringChild(jsDetails, "msg", wifiReasonToString(disconnected->reason));
-      sendWifiEvent("#ondisconnected", jsDetails);
-      if (g_jsGotIpCallback) {
-        /* If we were connecting, g_jsGotIpCallback is set. If we fail (eg this event is fired) then we
-        should call the callback with the first argument as the error */
-        queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewFromString(wifiReasonToString(disconnected->reason)), NULL);
-      }
+      // Queue an event so we can send #ondisconnected and call our disconnected callback
+      NETPendingSTAConnected evt = {0};
+      memcpy(evt.ssid, disconnected->ssid, 32);
+      sprintf(evt.mac, MACSTR, MAC2STR(disconnected->bssid));
+      evt.reason = disconnected->reason;
+      jsnet_queue_pending(NETP_STA_DISCONNECTED, (uint8_t*)&evt, sizeof(evt));
       stopWifiIfIdle();
     }
   } else
@@ -434,18 +441,12 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
     wifi_event_sta_connected_t* connected = (wifi_event_sta_connected_t*)event_data;
     g_isStaConnected = true; // Flag us as connected.
     g_lastEventStaConnected = *connected; // Save the last connected info
-    // Publish the on("associated") event to any one who has registered an interest.
-    JsVar *jsDetails = jsvNewObject();
-    char temp[33];
-    memcpy(temp, connected->ssid, 32);
-    temp[32] = '\0';
-    jsvObjectSetStringChild(jsDetails, "ssid", temp);
-    sprintf(temp, MACSTR, MAC2STR(connected->bssid));
-    jsvObjectSetStringChild(jsDetails, "mac", temp);
-    sprintf(temp, "%d", connected->channel);
-    jsvObjectSetStringChild(jsDetails, "channel", temp);
-    sendWifiEvent("#onassociated", jsDetails);
-
+    // Queue an event so we can send #onassociated
+    NETPendingSTAConnected evt = {0};
+    memcpy(evt.ssid, connected->ssid, 32);
+    sprintf(evt.mac, MACSTR, MAC2STR(connected->bssid));
+    evt.channel = connected->channel;
+    jsnet_queue_pending(NETP_STA_CONNECTED, (uint8_t*)&evt, sizeof(evt));
 #if CONFIG_LWIP_IPV6
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_create_ip6_linklocal(netif); // IPv6 startup
@@ -466,33 +467,28 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t e
   } else
   if (event_base == IP_EVENT && (event_id == IP_EVENT_STA_GOT_IP || event_id==IP_EVENT_GOT_IP6)) {
     ip_event_got_ip_t* ipevent = (ip_event_got_ip_t*)event_data;
-    JsVar *jsDetails = jsvNewObject();
+    NETPendingSTAGotIP evt = {0};
     char temp[40]; // max: "xxx.xxx.xxx.xxx\0"
 #if CONFIG_LWIP_IPV6
     if (event_id == IP_EVENT_GOT_IP6) {
       ip_event_got_ip6_t* ip6event = (ip_event_got_ip6_t*)event_data;
-      esp_ip6_addr_t ip = ip6event->ip6_info.ip;
-      jsvObjectSetChildAndUnLock(jsDetails, "ip", jsvVarPrintf(IPV6STR,IPV62STR(ip)));
-      jsvObjectSetBoolChild(jsDetails, "ipv6", true);
       // DNS may not be set on some routers - default to Google IPv6
       ip_addr_t dns_v6;
       dns_v6.type = IPADDR_TYPE_V6;
       // 2001:4860:4860::8888 (Google IPv6 DNS)
       IP6_ADDR(&dns_v6.u_addr.ip6, 0x20014860, 0x48600000, 0x00000000, 0x00008888); //FIXME: is this the correct encoding, or is byte order wrong?
       dns_setserver(0, &dns_v6);
+      evt.ip = wifiIP6toEspruino(&ip6event->ip6_info.ip);
+      // netmask/gateway unset!
     } else
 #endif
     {
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.ip));
-      jsvObjectSetStringChild(jsDetails, "ip", temp);
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.netmask));
-      jsvObjectSetStringChild(jsDetails, "netmask", temp);
-      sprintf(temp, IPSTR, IP2STR(&ipevent->ip_info.gw));
-      jsvObjectSetStringChild(jsDetails, "gw", temp);
+      evt.ip = wifiIP4toEspruino(&ipevent->ip_info.ip);
+      evt.netmask = wifiIP4toEspruino(&ipevent->ip_info.netmask);
+      evt.gateway = wifiIP4toEspruino(&ipevent->ip_info.gw);
     }
-    jsDebug(DBG_INFO, "Wifi: About to emit connect!\n");
-    sendWifiEvent("#onconnected", jsDetails);
-    queueWifiCallbackAndUnLock(&g_jsGotIpCallback, jsvNewNull(), jsDetails);
+    // Queue an event so we can send #onconnected and call our connected callback
+    jsnet_queue_pending(NETP_STA_GOT_IP, (uint8_t*)&evt, sizeof(evt));
     // start mDNS
     const char * hostname = NULL;
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
@@ -609,8 +605,7 @@ void jswrap_wifi_disconnect(JsVar *jsCallback) {
   //
   esp_err_t err;
   // Free any existing callback, then register new callback
-  jsvUnLock(g_jsDisconnectCallback);
-  g_jsDisconnectCallback = NULL;
+  jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_DISCONNECT);
 
   // Check that the callback is a good callback if supplied.
   if (jsCallback != NULL && !jsvIsUndefined(jsCallback) && !jsvIsFunction(jsCallback)) {
@@ -619,7 +614,7 @@ void jswrap_wifi_disconnect(JsVar *jsCallback) {
   }
 
   // Save the callback for later execution.
-  g_jsDisconnectCallback = jsvLockAgainSafe(jsCallback);
+  jsvObjectSetChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_DISCONNECT, jsCallback);
 
   // Call the ESP-IDF to disconnect us from the access point.
   jsDebug(DBG_INFO, "Disconnecting.....\n");
@@ -630,9 +625,6 @@ void jswrap_wifi_disconnect(JsVar *jsCallback) {
   err = esp_wifi_disconnect();
   if (err != ESP_OK) {
     jsDebug(DBG_INFO, "jswrap_wifi_disconnect: esp_wifi_disconnect rc=%d(%s)\n", err,wifiErrorToString(err));
-  }
-  if (jsvIsFunction(jsCallback)) {
-    jsiQueueEvents(NULL, jsCallback, NULL, 0);
   }
 }
 
@@ -697,16 +689,14 @@ void jswrap_wifi_connect(
   }
 
   // Check callback
-  jsvUnLock(g_jsGotIpCallback);
-  g_jsGotIpCallback = NULL;
+  jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP);
   if (jsCallback != NULL && !jsvIsUndefined(jsCallback) && !jsvIsFunction(jsCallback)) {
     EXPECT_CB_EXCEPTION(jsCallback);
     return;
   }
 
   // Clear disconnect callback to prevent disconnection from disabling station mode
-  jsvUnLock(g_jsDisconnectCallback);
-  g_jsDisconnectCallback = NULL;
+  jsvObjectRemoveChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_DISCONNECT);
 
   // Get the optional password
   char password[65];
@@ -812,7 +802,7 @@ void jswrap_wifi_connect(
   }
 
   // Save the callback for later execution.
-  g_jsGotIpCallback = jsvLockAgainSafe(jsCallback);
+  jsvObjectSetChild(execInfo.hiddenRoot, JS_EVENT_NET_STA_GOT_IP, jsCallback);
   // A stopped station connects from STA_START; an already started station connects above.
 }
 

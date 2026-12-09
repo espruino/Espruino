@@ -87,6 +87,9 @@ typedef enum {
 #ifdef BLUETOOTH
   EV_BLUETOOTH_PENDING,      // Tasks that came from the Bluetooth Stack in an IRQ
 #endif
+#ifdef USE_NET
+  EV_NETWORK_PENDING,         // Tasks that came from the Networking Stack
+#endif
   EV_RUN_INTERRUPT_JS,   ///< Run some JavaScript code. See EXEC_RUN_INTERRUPT_JS. JS function to run is in hiddenRoot.TMFN[data]
   EV_CUSTOM, ///< Custom event (First byte is IOCustomEventFlags to determine the event type)
 #ifdef BANGLEJS

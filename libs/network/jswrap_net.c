@@ -948,3 +948,4 @@ void jswrap_net_socket_end(JsVar *parent, JsVar *data) {
   clientRequestEnd(&net, parent);
   networkFree(&net);
 }
+

@@ -26,3 +26,13 @@ void jswrap_ESP32_ping(
 
 void esp32_wifi_init();
 void jswrap_esp32_wifi_soft_init();
+
+const char *wifiReasonToString(int r);
+/**
+ * Invoke the JavaScript callback to notify the program that an ESP8266
+ * WiFi event has occurred.
+ */
+void sendWifiEvent(
+    const char *eventName, //!< The ESP32 WiFi event type.
+    JsVar *jsDetails  //!< The JS object to be passed as a parameter to the callback.
+);
