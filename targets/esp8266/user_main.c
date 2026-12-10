@@ -252,6 +252,9 @@ static void initDone() {
 #ifdef DEBUG
    extern void gdbstub_init();
    gdbstub_init();
+#ifdef ESPR_EXCEPTION_HANDLER
+   esp8266_exception_handler_init(); // gdbstub replaced it, chain to gdbstub
+#endif
 #endif
 
   // Discard any junk data in the input as this is a boot.
@@ -359,11 +362,16 @@ uint32 user_rf_cal_sector_set(void) {
  * the previously registered handler, i.e. the SDK's fatal exception
  * handler, so behaviour stays as before for real bugs.
  * Runs in exception context: no JsVars, no printf, must live in IRAM. */
+/* ROM function, returns the previously registered C handler. Declared here,
+ * not in espmissingincludes.h, as gdbstub.c declares it with another type. */
+extern EsprExcHandler _xtos_set_exception_handler(int cause, EsprExcHandler handler);
 static EsprExcHandler esp8266_prev_lse_handler;
+#ifdef DEBUG
 static volatile uint32_t esp8266_lse_count;     // number of emulated loads
 static volatile uint32_t esp8266_lse_pc;        // PC of last emulated load
 static volatile uint32_t esp8266_lse_addr;      // address of last emulated load
 static uint32_t esp8266_lse_reported;           // count already reported
+#endif
 
 static void __attribute__((section(".iram1.text")))
 esp8266_load_store_handler(EsprExcFrame *frame, int cause) {
@@ -400,16 +408,21 @@ esp8266_load_store_handler(EsprExcFrame *frame, int cause) {
   frame->a2_15[t - 2] = val;
   frame->epc = pc + 3;                 // L8UI/L16UI/L16SI are always 3 bytes
 
+#ifdef DEBUG
   esp8266_lse_count++;
   esp8266_lse_pc = pc;
   esp8266_lse_addr = vaddr;
+#endif
 }
 
+/* May be called again (after gdbstub_init()), so never chain to ourselves */
 void esp8266_exception_handler_init(void) {
-  esp8266_prev_lse_handler = _xtos_set_exception_handler(
+  EsprExcHandler prev = _xtos_set_exception_handler(
       EXCCAUSE_LOAD_STORE_ERROR, esp8266_load_store_handler);
+  if (prev != esp8266_load_store_handler) esp8266_prev_lse_handler = prev;
 }
 
+#ifdef DEBUG
 /* Called from jshIdle(): report emulated loads outside exception context */
 void esp8266_exception_handler_idle(void) {
   uint32_t count = esp8266_lse_count;
@@ -419,6 +432,7 @@ void esp8266_exception_handler_idle(void) {
            (int)count, (int)esp8266_lse_pc, (int)esp8266_lse_addr);
   }
 }
+#endif // DEBUG
 #endif // ESPR_EXCEPTION_HANDLER
 
 /**

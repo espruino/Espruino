@@ -89,8 +89,8 @@ typedef struct {
     uint32_t cause;
 } EsprExcFrame;
 typedef void (*EsprExcHandler)(EsprExcFrame *frame, int cause);
-/* ROM function, returns the previously registered C handler */
-extern EsprExcHandler _xtos_set_exception_handler(int cause, EsprExcHandler handler);
 void esp8266_exception_handler_init(void);
+#ifdef DEBUG
 void esp8266_exception_handler_idle(void);
+#endif
 #endif

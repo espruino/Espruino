@@ -28,10 +28,10 @@ info = {
      #'GRAPHICS',
      #'CRYPTO', # just provides SHA1, but is now too big for 512k ESP8266 build
      'NEOPIXEL',
-     'EXCEPTION_HANDLER',
    ],
    'makefile' : [
      'DEFINES+=-DSAVE_ON_FLASH_MATH',
+     'DEFINES+=-DESPR_EXCEPTION_HANDLER', # emulate 8/16 bit flash/IRAM reads instead of rebooting
      'DEFINES+=-DESPR_NO_LINE_NUMBERS',
      'DEFINES+=-DESPR_LIMIT_DATE_RANGE',
      'DEFINES+=-DNO_DUMP_HARDWARE_INITIALISATION', 

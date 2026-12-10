@@ -29,11 +29,11 @@ info = {
      'CRYPTO',
      'NEOPIXEL',
      #'FILESYSTEM',
-     'EXCEPTION_HANDLER',
    ],
    'makefile' : [
      'FLASH_4MB=1',
      'FLASH_BAUD=460800',
+     'DEFINES+=-DESPR_EXCEPTION_HANDLER', # emulate 8/16 bit flash/IRAM reads instead of rebooting
      'BLACKLIST=boards/ESP8266.blocklist', # force some stuff to be removed to save space
      'USE_DEBUGGER=0', # We can't use debugger as RTOS needs jsiIdle to keep exiting
     ]

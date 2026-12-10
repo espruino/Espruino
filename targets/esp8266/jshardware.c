@@ -211,7 +211,7 @@ void jshSoftInit() {
  * Reports loads emulated by the LoadStoreError handler (if enabled).
  */
 void jshIdle() {
-#ifdef ESPR_EXCEPTION_HANDLER
+#if defined(ESPR_EXCEPTION_HANDLER) && defined(DEBUG)
   esp8266_exception_handler_idle();
 #endif
 }
