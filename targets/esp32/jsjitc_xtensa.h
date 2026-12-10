@@ -19,7 +19,6 @@
  *   23..20 op2 | 19..16 op1 | 15..12 r | 11..8 s | 7..4 t | 3..0 op0
  * ----------------------------------------------------------------------------
  */
-#ifdef ESPR_JIT_XTENSA
 #ifndef JSJITC_XTENSA_H_
 #define JSJITC_XTENSA_H_
 
@@ -94,4 +93,3 @@ static inline uint32_t xtBLT(int as, int at, int offset) { return 0x002007 | XT_
 static inline uint32_t xtBGE(int as, int at, int offset) { return 0x00A007 | XT_S(as) | XT_T(at) | (((uint32_t)offset&0xFF)<<16); }
 
 #endif /* JSJITC_XTENSA_H_ */
-#endif /* ESPR_JIT_XTENSA */

@@ -27,14 +27,8 @@ JsVar *jsjEvaluate(const char *str);
 // parse a function and return a native string of the code. Assumes '{' has already been parsed
 JsVar *jsjParseFunction();
 
-#ifdef ESPR_JIT_XTENSA
-// execute code returned by jsjParseFunction (see targets/esp32/jsjitc_xtensa.c)
-JsVar *jsjcXtensaCallFunction(JsVar *functionCode);
-#endif
-#ifdef ESPR_JIT_RISCV
-// execute code returned by jsjParseFunction (see targets/esp32/jsjitc_riscv.c)
-JsVar *jsjcRiscvCallFunction(JsVar *functionCode);
-#endif
+// execute code returned by jsjParseFunction (see jsjitc_arm_thumb.c, targets/esp32/jsjitc_xtensa.c, targets/esp32/jsjitc_riscv.c)
+JsVar *jsjcCallFunction(JsVar *functionCode);
 
 #endif /* JSJIT_H_ */
 #endif /* ESPR_JIT */

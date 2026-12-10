@@ -31,13 +31,14 @@
  *    read with byte loads, and code blocks get moved around while parsing so
  *    PC-relative L32R literals would break.
  *
- * Output of jsjcStop (flat string): [code length (4 bytes)][code][pad to 4][data]
- * jsjcXtensaCallFunction copies code to IRAM and data to RAM and calls it.
+ * Output of jsjcStop (flat string, see jsjitc.c): [code length (4 bytes)][code][pad to 4][data]
+ * jsjcCallFunction runs it in place (ESP32-S3) or copies code to IRAM and data to RAM and calls it.
  * ----------------------------------------------------------------------------
  */
-#ifdef ESPR_JIT_XTENSA
+#ifdef ESPR_JIT
+#if defined(ESP32) && defined(__XTENSA__)
 
-#if !defined(__XTENSA__) || !defined(__XTENSA_WINDOWED_ABI__)
+#ifndef __XTENSA_WINDOWED_ABI__
 #error "jsjitc_xtensa.c needs Xtensa with windowed ABI"
 #endif
 
@@ -66,39 +67,6 @@ locked, so we allow execution there only while JIT code runs */
 #define JSJXT_FRAME_SIZE (JSJXT_STACK_WORDS*4 + 32) // + 32 bytes register save area at the top of the frame
 #define JSJXT_DATA_REG XT_A2 // holds the address of the data area
 #define JSJXT_CMP_REG XT_A9 // holds result of jsjcCompareImm
-
-// JIT state
-JsjInfo *jit;
-// Data area (literals and strings)
-static JsVar *jitData;
-
-static const char *jsjcGetTypeName(JsjValueType t) {
-  switch(t) {
-    case JSJVT_UNDEFINED: return "undefined";
-    case JSJVT_BOOL: return "bool";
-    case JSJVT_INT: return "int";
-    case JSJVT_JSVAR: return "JsVar";
-    case JSJVT_JSVAR_NO_NAME: return "JsVar-value";
-    default: return "unknown";
-  }
-}
-
-#ifndef ESPR_SAVE_ON_FLASH_JIT
-void jsjcDebugPrintf(const char *fmt, ...) {
-  if (jsFlags & JSF_JIT_DEBUG) {
-    if (fmt[0]==';') { // just a comment - don't add address
-      jsiConsolePrintf("      ");
-    } else {
-      if (!jit->blockCount) jsiConsolePrintf("%6x: ", jsjcGetByteCount());
-      else jsiConsolePrintf("       : ");
-    }
-    va_list argp;
-    va_start(argp, fmt);
-    vcbprintf((vcbprintf_callback)jsiConsolePrint,0, fmt, argp);
-    va_end(argp);
-  }
-}
-#endif
 
 // ARM register number (r0..r7) -> Xtensa address register
 static int jsjcXtReg(int reg) {
@@ -134,12 +102,12 @@ static void jsjcXtAddImm(int at, int as, int offset) {
 
 // Add bytes to the data area and return their offset
 static int jsjcXtAddData(const char *data, int len, int align) {
-  int offset = (int)jsvGetStringLength(jitData);
+  int offset = (int)jsvGetStringLength(jit->data);
   while (offset & (align-1)) {
-    jsvAppendCharacter(jitData, 0);
+    jsvAppendCharacter(jit->data, 0);
     offset++;
   }
-  jsvAppendStringBuf(jitData, data, (size_t)len);
+  jsvAppendStringBuf(jit->data, data, (size_t)len);
   return offset;
 }
 
@@ -159,109 +127,6 @@ static void jsjcXtLiteral32(int at, uint32_t data) {
   }
 }
 
-void jsjcStart(JsjInfo *_jit) {
-  jit = _jit;
-  jit->phase = JSJP_UNKNOWN;
-  jit->code = jsvNewFromEmptyString();
-  jsvStringIteratorNew(&jit->codeIt, jit->code, 0);
-  jit->hasLastCode = 0;
-  jit->initCode = jsvNewFromEmptyString();
-  jit->blockCount = 0;
-  jit->vars = jsvNewObject();
-  jit->varCount = 0;
-  jit->stackDepth = 0;
-  jit->regsInUse = 0;
-  jitData = jsvNewFromEmptyString();
-}
-
-// Append all of 'src' to the string iterator 'dst'
-static void jsjcXtCopy(JsvStringIterator *dst, JsVar *src) {
-  JsvStringIterator it;
-  jsvStringIteratorNew(&it, src, 0);
-  while (jsvStringIteratorHasChar(&it))
-    jsvStringIteratorSetCharAndNext(dst, jsvStringIteratorGetCharAndNext(&it));
-  jsvStringIteratorFree(&it);
-}
-
-JsVar *jsjcStop() {
-  DEBUG_JIT("; VARS: %j\n", jit->vars);
-  jsvUnLock(jit->vars);
-  jit->vars = 0;
-  assert(jspHasError() || jit->stackDepth == 0); // stack depth may be wrong if there's an exception
-  assert(jit->blockCount==0);
-  // Output: [code length (4 bytes)][initCode+code][pad to 4][data]
-  size_t codeLen = jsvGetStringLength(jit->initCode) + jsvGetStringLength(jit->code);
-  size_t codeLenPadded = (codeLen+3)&~(size_t)3;
-  size_t dataLen = jitData ? jsvGetStringLength(jitData) : 0;
-  JsVar *flat = jsvNewFlatStringOfLength((unsigned int)(4 + codeLenPadded + dataLen));
-  if (flat) {
-    JsvStringIterator dst;
-    jsvStringIteratorNew(&dst, flat, 0);
-    for (int i=0;i<4;i++)
-      jsvStringIteratorSetCharAndNext(&dst, (char)((codeLen>>(i*8))&0xFF));
-    jsjcXtCopy(&dst, jit->initCode);
-    jsjcXtCopy(&dst, jit->code);
-    for (size_t i=codeLen;i<codeLenPadded;i++)
-      jsvStringIteratorSetCharAndNext(&dst, 0);
-    if (jitData) jsjcXtCopy(&dst, jitData);
-    jsvStringIteratorFree(&dst);
-  } else if (!jspHasError()) // otherwise the function silently falls back to the interpreter
-    jsExceptionHere(JSET_ERROR, "JIT: not enough contiguous memory for %d bytes of code+data", (int)(4 + codeLenPadded + dataLen));
-  jsvStringIteratorFree(&jit->codeIt);
-  jsvUnLock(jit->code);
-  jit->code = 0;
-  jsvUnLock(jit->initCode);
-  jit->initCode = 0;
-  jsvUnLock(jitData);
-  jitData = 0;
-  jit = NULL;
-  return flat;
-}
-
-// Called before start of a block of code. Returns the old code jsVar that should be passed into jsjcStopBlock
-JsVar *jsjcStartBlock() {
-  if (jit->phase != JSJP_EMIT) return 0; // ignore block changes if not in emit phase
-  JsVar *v = jit->code;
-  jsvStringIteratorFree(&jit->codeIt);
-  jit->code = jsvNewFromEmptyString();
-  jsvStringIteratorNew(&jit->codeIt, jit->code, 0);
-  jit->blockCount++;
-  return v;
-}
-
-// Called to start writing to 'init code' (which is inserted before everything else). Returns the old code jsVar that should be passed into jsjcStopBlock
-JsVar *jsjcStartInitCodeBlock() {
-  JsVar *v = jit->code;
-  jsvStringIteratorFree(&jit->codeIt);
-  jit->code = jsvLockAgain(jit->initCode);
-  jsvStringIteratorNew(&jit->codeIt, jit->code, 0);
-  jsvStringIteratorGotoEnd(&jit->codeIt);
-  jit->blockCount++;
-  return v;
-}
-
-// Called when JIT output stops, pass it the return value from jsjcStartBlock. Returns the code parsed in the block
-JsVar *jsjcStopBlock(JsVar *oldBlock) {
-  if (jit->phase != JSJP_EMIT) return 0; // ignore block changes if not in emit phase
-  JsVar *v = jit->code;
-  jsvStringIteratorFree(&jit->codeIt);
-  jit->code = oldBlock;
-  jsvStringIteratorNew(&jit->codeIt, jit->code, 0);
-  jsvStringIteratorGotoEnd(&jit->codeIt);
-  jit->blockCount--;
-  return v;
-}
-
-// Emit a whole block of code
-void jsjcEmitBlock(JsVar *block) {
-  DEBUG_JIT("... code block ...\n");
-  jsvStringIteratorAppendString(&jit->codeIt, block, 0, JSVAPPENDSTRINGVAR_MAXLENGTH);
-}
-
-int jsjcGetByteCount() {
-  return (int)jsvGetStringLength(jit->code);
-}
-
 void jsjcLiteral8(int reg, uint8_t data) {
   DEBUG_JIT("MOVI a%d,#%d\n", jsjcXtReg(reg), data);
   jsjcEmit24(xtMOVI(jsjcXtReg(reg), data));
@@ -278,11 +143,6 @@ void jsjcLiteral16(int reg, bool hi16, uint16_t data) {
 void jsjcLiteral32(int reg, uint32_t data) {
   DEBUG_JIT("MOV a%d,#0x%08x\n", jsjcXtReg(reg), data);
   jsjcXtLiteral32(jsjcXtReg(reg), data);
-}
-
-void jsjcLiteral64(int reg, uint64_t data) {
-  jsjcLiteral32(reg, (uint32_t)data);
-  jsjcLiteral32(reg+1, (uint32_t)(data>>32));
 }
 
 #ifdef DEBUG_JIT_CALLS
@@ -307,9 +167,9 @@ void jsjcCall(void *c) {
 // Store a string of data and put the address in a register. Returns the length
 int jsjcLiteralString(int reg, JsVar *str, bool nullTerminate) {
   int len = (int)jsvGetStringLength(str);
-  int offset = (int)jsvGetStringLength(jitData);
-  jsvAppendStringVarComplete(jitData, str);
-  if (nullTerminate) jsvAppendCharacter(jitData, 0);
+  int offset = (int)jsvGetStringLength(jit->data);
+  jsvAppendStringVarComplete(jit->data, str);
+  if (nullTerminate) jsvAppendCharacter(jit->data, 0);
   DEBUG_JIT("ADD a%d,a2,#%d (string %q)\n", jsjcXtReg(reg), offset, str);
   jsjcXtAddImm(jsjcXtReg(reg), JSJXT_DATA_REG, offset);
   return len;
@@ -432,28 +292,6 @@ void jsjcAND(int regTo, int regFrom) {
   jsjcEmit24(xtAND(jsjcXtReg(regTo), jsjcXtReg(regTo), jsjcXtReg(regFrom)));
 }
 
-// Convert the var type in the given reg to a JsVar
-JsjValueType jsjcConvertToJsVar(int reg, JsjValueType varType) {
-  if (varType==JSJVT_UNDEFINED)
-    return JSJVT_JSVAR_NO_NAME;
-  if (varType==JSJVT_JSVAR || varType==JSJVT_JSVAR_NO_NAME)
-    return varType; // no conversion needed
-  if (varType==JSJVT_BOOL) {
-    if (reg) jsjcMov(0, reg);
-    jsjcCall(jsvNewFromBool);
-    if (reg) jsjcMov(reg, 0);
-    return JSJVT_JSVAR_NO_NAME;
-  }
-  if (varType==JSJVT_INT) {
-    if (reg) jsjcMov(0, reg);
-    jsjcCall(jsvNewFromInteger);
-    if (reg) jsjcMov(reg, 0);
-    return JSJVT_JSVAR_NO_NAME;
-  }
-  assert(0);
-  return JSJVT_UNDEFINED;
-}
-
 void jsjcPush(int reg, JsjValueType type) {
   DEBUG_JIT("S32I a%d,a1,#%d   (%s => stack depth %d)\n", jsjcXtReg(reg), jsjcXtStackOffset(jit->stackDepth), jsjcGetTypeName(type), jit->stackDepth+1);
   if (jit->stackDepth>=JSJXT_STACK_WORDS) {
@@ -467,14 +305,6 @@ void jsjcPush(int reg, JsjValueType type) {
     jit->typeStack[jit->stackDepth] = type;
   jsjcEmit24(xtS32I(jsjcXtReg(reg), XT_A1, jsjcXtStackOffset(jit->stackDepth)));
   jit->stackDepth++;
-}
-
-// Get the type of the variable on the top of the stack
-JsjValueType jsjcGetTopType() {
-  assert(jit->stackDepth>0);
-  if (jit->stackDepth==0) return JSJVT_UNDEFINED; // Error!
-  if (jit->stackDepth>JSJ_TYPE_STACK_SIZE) return JSJVT_JSVAR;
-  return jit->typeStack[jit->stackDepth-1];
 }
 
 JsjValueType jsjcPop(int reg) {
@@ -540,20 +370,6 @@ void jsjcPopAllAndReturn() {
   jsjcEmit24(xtRETW());
 }
 
-/// Get the number of a register that we're free to use (or error is none free) and mark as in use
-int jsjcClaimFreeReg() {
-  int reg = 4;
-  while (jit->regsInUse & (1<<reg)) reg++;
-  if (reg>7) jsExceptionHere(JSET_ERROR, "JIT: too many registers needed");
-  jit->regsInUse |= 1<<reg;
-  return reg;
-}
-
-/// Mark a register returned by jsjcClaimFreeReg as unused
-void jsjcReturnFreeReg(int reg) {
-  jit->regsInUse &= ~(1<<reg);
-}
-
 /// Call JIT code (on S3 with memory protection, allow execution from the heap while it runs)
 static JsVar *jsjcXtensaRun(JsVar *(*fn)(unsigned char *), unsigned char *data) {
 #ifdef JSJXT_EXEC_WINDOW
@@ -569,7 +385,7 @@ static JsVar *jsjcXtensaRun(JsVar *(*fn)(unsigned char *), unsigned char *data) 
 }
 
 /// Execute code created by jsjcStop: run it in place if possible, otherwise copy code to IRAM (32 bit writes only) and data to RAM, then call it
-JsVar *jsjcXtensaCallFunction(JsVar *functionCode) {
+JsVar *jsjcCallFunction(JsVar *functionCode) {
   /* Each nested JIT call needs about 0.5KB of C stack, and jspeFunctionCall only checks for
   512 bytes left - not enough to create the 'Too much recursion' exception afterwards
   (crash with deep JIT recursion). So stop earlier, while there is room for the exception */
@@ -627,4 +443,5 @@ JsVar *jsjcXtensaCallFunction(JsVar *functionCode) {
   return result;
 }
 
-#endif /* ESPR_JIT_XTENSA */
+#endif /* ESP32 && __XTENSA__ */
+#endif /* ESPR_JIT */

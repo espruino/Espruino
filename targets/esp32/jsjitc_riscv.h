@@ -17,7 +17,6 @@
  * compiled on the host to check encodings with riscv32-esp-elf-objdump.
  * ----------------------------------------------------------------------------
  */
-#ifdef ESPR_JIT_RISCV
 #ifndef JSJITC_RISCV_H_
 #define JSJITC_RISCV_H_
 
@@ -76,4 +75,3 @@ static inline uint32_t rvBranch(int funct3, int rs1, int rs2, int offset) {
 #define RV_BGE 5
 
 #endif /* JSJITC_RISCV_H_ */
-#endif /* ESPR_JIT_RISCV */

@@ -702,16 +702,11 @@ endif
 
 ifeq ($(USE_JIT),1)
   DEFINES += -DESPR_JIT
-  SOURCES += src/jsjit.c
-  ifneq ($(filter $(CHIP),ESP32 ESP32S3),)
-    DEFINES += -DESPR_JIT_XTENSA
-    SOURCES += targets/esp32/jsjitc_xtensa.c
-  else ifeq ($(CHIP),ESP32C3)
-    DEFINES += -DESPR_JIT_RISCV
-    SOURCES += targets/esp32/jsjitc_riscv.c
+  SOURCES += src/jsjit.c src/jsjitc.c
+  ifeq ($(FAMILY),ESP32_IDF5)
+    SOURCES += targets/esp32/jsjitc_xtensa.c targets/esp32/jsjitc_riscv.c
   else
-    DEFINES += -DESPR_JIT_ARM
-    SOURCES += src/jsjitc.c
+    SOURCES += src/jsjitc_arm_thumb.c
   endif
 endif
 

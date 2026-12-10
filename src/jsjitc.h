@@ -106,6 +106,8 @@ typedef struct {
   JsjValueType typeStack[JSJ_TYPE_STACK_SIZE];
   /// A bit mask of registers that are currently in use (r4..r7) - see jsjcClaimFreeReg jsjcReturnFreeReg
   uint8_t regsInUse;
+  /// Xtensa/RISC-V: literals and strings are stored here, not in the code (0 on ARM)
+  JsVar *data;
 } JsjInfo;
 
 // JIT state
@@ -116,6 +118,10 @@ typedef enum {
   JSJC_FORCE_4BYTE = 1  ///< create 4 byte instruction even if 2 byte would have done
 } JsjsEmitOptions;
 
+// Get the name of a JsjValueType (for debug output)
+const char *jsjcGetTypeName(JsjValueType t);
+// Write any code held back for peephole optimisations (ARM only - does nothing on other CPUs)
+void jsjcFlushCode();
 // Called before start of JIT output (give this a pointer to JsjInfo on the stack)
 void jsjcStart(JsjInfo *_jit);
 // Called when JIT output stops

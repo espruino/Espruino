@@ -772,15 +772,7 @@ NO_INLINE JsVar *jspeFunctionCall(JsVar *function, JsVar *functionName, JsVar *t
            * points to assembly code...
            */
           if (functionIsJIT) {
-#ifdef ESPR_JIT_XTENSA
-            returnVar = jsjcXtensaCallFunction(functionCode);
-#elif defined(ESPR_JIT_RISCV)
-            returnVar = jsjcRiscvCallFunction(functionCode);
-#else
-            void *nativePtr = jsvGetFlatStringPointer(functionCode);
-            if (nativePtr)
-              returnVar = jsnCallFunction(nativePtr+1/*thumb*/, JSWAT_JSVAR/*JS Variable as return type*/, thisVar, NULL, 0);
-#endif
+            returnVar = jsjcCallFunction(functionCode);
           } else
 #endif
           /* we just want to execute the block, but something could
