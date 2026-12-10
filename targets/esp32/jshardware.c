@@ -793,16 +793,21 @@ uint32_t jshFlashMax() {
 /**
  * Read data from flash memory into the buffer.
  *
- * This reads from flash using memory-mapped reads. Only works for the first 1MB and
- * requires 4-byte aligned reads.
- *
+ * Reads inside the Storage area are copied from the memory-mapped 'storage'
+ * partition, everything else uses esp_flash_read.
  */
 void jshFlashRead(
     void *buf,     //!< buffer to read into
     uint32_t addr, //!< Flash address to read from
     uint32_t len   //!< Length of data to read
   ) {
-
+  // Storage is memory mapped (main.c) - copying from there avoids an SPI transaction per read
+  extern char* romdata_storage;
+  if (romdata_storage && addr >= FLASH_SAVED_CODE_START &&
+      addr + len <= FLASH_SAVED_CODE_START + FLASH_SAVED_CODE_LENGTH) {
+    memcpy(buf, &romdata_storage[addr - FLASH_SAVED_CODE_START], len);
+    return;
+  }
   if(len == 1){ // Can't read a single byte using the API, so read 4 and select the byte requested
     uint word;
     esp_flash_read(NULL, &word, addr & 0xfffffffc,4);
