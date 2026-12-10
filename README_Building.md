@@ -319,6 +319,10 @@ make clean && make $*
   that it's already running Espruino
 * You will also get an `espruino_2v0x_*_esp8266.tgz` archive, which contains everything you
   need to flash a module (except for esptool.py), including a README_flash.txt
+* `ESP8266_BOARD` and `ESP8266_4MB` are built with `ESPR_EXCEPTION_HANDLER` (set in the board file).
+  It installs a handler for the LoadStoreError exception (EXCCAUSE 3) that emulates 8/16 bit reads
+  from flash or IRAM with an aligned 32 bit read, instead of rebooting. 8/16 bit writes still reboot.
+  With `DEBUG=1` each emulated read is reported as a warning with its PC and address.
 
 ### for esp32
 On 64 bit linux:
