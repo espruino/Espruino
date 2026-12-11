@@ -83,6 +83,7 @@
             JSON: Add recursion check to stop potential stack overflow on heavily nested input JSON (fix #2808)
             BLE: Make advertising parsing safer when parsing malformed data (fix #2813)
             Bangle.js2: Fix potential instability if HRM provides bad data (or I2C read fails) (fix #2814)
+            ESP32: Read Storage via memory-mapped flash in jshFlashRead (StorageFile file lookup 10x, read 8x, write 2x faster)
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
