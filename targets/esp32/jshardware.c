@@ -52,6 +52,7 @@
 #endif
 #include "soc/uart_reg.h"
 #include "esp_mac.h"
+#include "esp_random.h"
 #include "hal/gpio_ll.h"
 #include "esp_attr.h"
 #include "esp_wifi.h"
@@ -194,6 +195,7 @@ void jshInit() {
   if(ESP32_Get_NVS_Status(ESP_NETWORK_BLE)) gattc_init();
 #endif
   jshInitDevices();
+  srand(esp_random());
   BITFIELD_CLEAR(jshPinSoftPWM);
   if (JSHPINSTATE_I2C != 13 || JSHPINSTATE_GPIO_IN_PULLDOWN != 6 || JSHPINSTATE_MASK != 15) {
     jsError("JshPinState #defines have changed, please update pinStateToString()");
@@ -777,7 +779,7 @@ JsVarFloat jshReadVRef() {
 }
 
 unsigned int jshGetRandomNumber() {
-  return (unsigned int)rand();
+  return esp_random();
 }
 
 //===== Read-write flash =====
