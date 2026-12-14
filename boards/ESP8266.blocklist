@@ -1,3 +1,5 @@
 [
- {"class":"E","name":"FFT"}
+ {"class":"E","name":"FFT"},
+ {"class":"Waveform","name":"*"},
+ {"class":"E","name":"nativeCall"}
 ]
