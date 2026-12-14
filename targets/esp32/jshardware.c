@@ -74,6 +74,9 @@
 
 #include "jshardwareI2c.h"
 #include "jshardwareSpi.h"
+#ifdef USE_NEOPIXEL
+#include "esp32_neopixel.h"
+#endif
 
 #include "esp_private/esp_clk.h"
 
@@ -325,6 +328,9 @@ void jshPinSetState(
     Pin pin,                 //!< The pin to have its state changed.
     JshPinState state        //!< The new desired state of the pin.
   ) {
+#ifdef USE_NEOPIXEL
+  esp32_neopixelPinStateChanged(pin);
+#endif
   if (g_pinState[pin] == JSHPINSTATE_DAC_OUT) disableDAC(pin);
   /* Make sure we kill software PWM if we set the pin state
    * after we've started it */
