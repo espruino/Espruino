@@ -86,6 +86,7 @@
             ESP32: Read Storage via memory-mapped flash in jshFlashRead (StorageFile file lookup 10x, read 8x, write 2x faster)
             ESP32: Neopixel improvements and fix unreliable SPI send check
             ESP8266: Improve build size, remove Waveform class that couldn't be used anyway
+            ESP8266: Emulate 8/16 bit loads from flash/IRAM in the LoadStoreError handler instead of rebooting (#2707)
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes

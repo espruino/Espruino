@@ -208,9 +208,12 @@ void jshSoftInit() {
 /**
  * Handle whatever needs to be done in the idle loop when there's nothing to do.
  *
- * Nothing is needed on the esp8266.
+ * Reports loads emulated by the LoadStoreError handler (if enabled).
  */
 void jshIdle() {
+#if defined(ESPR_EXCEPTION_HANDLER) && defined(DEBUG)
+  esp8266_exception_handler_idle();
+#endif
 }
 
 // esp8266 chips don't have a serial number but they do have a MAC address
