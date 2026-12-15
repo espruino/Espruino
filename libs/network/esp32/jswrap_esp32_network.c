@@ -299,7 +299,7 @@ static char *wifiErrorToString(esp_err_t err){
 }
 
 /// Are we scanning? (is there a Wifi.scan callback waiting to be called). Must be called from the event loop
-static bool isScanning() {
+static bool wifiIsScanningng() {
   JsVar *jsScanCallback = jsvObjectGetChildIfExists(execInfo.hiddenRoot, JS_EVENT_NET_SCAN);
   jsvUnLock(jsScanCallback);
   return jsScanCallback != NULL;
@@ -399,7 +399,7 @@ void stopWifiIfIdle() {
   esp_wifi_get_mode(&mode);
   if ((mode == WIFI_MODE_NULL ||
       (mode == WIFI_MODE_STA && !g_isStaConnected)) &&
-      !isScanning()) {
+      !wifiIsScanningng()) {
     jsDebug(DBG_INFO, "stopWifiIfIdle: calling esp_wifi_stop()\n");
     esp_wifi_stop();
   }
@@ -774,7 +774,7 @@ void jswrap_wifi_connect(
 
 void jswrap_wifi_scan(JsVar *jsCallback, JsVar *jsOptions) {
   // If we have a saved scan callback function we must be scanning already
-  if (isScanning()) {
+  if (wifiIsScanningng()) {
     jsExceptionHere(JSET_ERROR, "A scan is already in progress");
     return;
   }
