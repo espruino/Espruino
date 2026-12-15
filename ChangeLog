@@ -84,6 +84,8 @@
             BLE: Make advertising parsing safer when parsing malformed data (fix #2813)
             Bangle.js2: Fix potential instability if HRM provides bad data (or I2C read fails) (fix #2814)
             ESP32: Read Storage via memory-mapped flash in jshFlashRead (StorageFile file lookup 10x, read 8x, write 2x faster)
+            ESP32: Neopixel improvements and fix unreliable SPI send check
+            ESP8266: Improve build size, remove Waveform class that couldn't be used anyway
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
