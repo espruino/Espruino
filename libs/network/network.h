@@ -158,7 +158,7 @@ typedef enum {
 
 typedef struct {
   char ssid[33]; // 32+/0
-  char mac[13]; // 12+/0
+  char mac[18]; // 18+/0
   uint8_t channel;
   uint8_t reason; // disconnect reason
 } NETPendingSTAConnected; // or disconnected

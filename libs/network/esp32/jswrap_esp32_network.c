@@ -623,8 +623,11 @@ void jswrap_wifi_disconnect(JsVar *jsCallback) {
   g_connectAfterStaStart = false;
   g_retryCounter = 0; // flag so we don't attempt to reconnect
   err = esp_wifi_disconnect();
-  if (err != ESP_OK) {
-    jsDebug(DBG_INFO, "jswrap_wifi_disconnect: esp_wifi_disconnect rc=%d(%s)\n", err,wifiErrorToString(err));
+  if (err == ESP_ERR_WIFI_NOT_STARTED) {
+    // can't disconnect, wifi no started - execute callback anyway
+    jsiQueueEvents(NULL, jsCallback, NULL, 0);
+  } else if (err != ESP_OK) {
+    jsiConsolePrintf("jswrap_wifi_disconnect error %d(%s)\n", err, wifiErrorToString(err));
   }
 }
 
