@@ -77,7 +77,8 @@ CFLAGS  += -fno-builtin \
 -Wno-maybe-uninitialized -Wno-old-style-declaration -Wno-conversion -Wno-unused-variable \
 -Wno-unused-parameter -Wno-ignored-qualifiers \
 -Wno-parentheses -Wno-type-limits -Wno-unused-function -Wno-unused-value \
--Wl,EL -Wl,--gc-sections -nostdlib -mlongcalls -mtext-section-literals \
+-Wl,EL -nostdlib -mlongcalls -mtext-section-literals \
+-ffunction-sections -fdata-sections \
 -fno-guess-branch-probability -freorder-blocks-and-partition -fno-cse-follow-jumps \
 -fno-tree-fre -fno-ipa-sra -fno-signed-zeros -fno-trapping-math -fassociative-math \
 -fno-caller-saves -fno-move-loop-invariants -fno-tree-tail-merge -fno-tree-copy-prop 

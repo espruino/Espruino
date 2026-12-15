@@ -173,6 +173,7 @@ SECTIONS
     *libm.a:(.literal .text .literal.* .text.*)
 
     *(.irom0.literal .irom.literal .irom.literal2 .irom.text.literal .irom0.text .irom.text)
+    *espruino_esp8266_partial.o(.literal.* .text.*)
     _irom0_text_end = ABSOLUTE(.);
   } >irom0_0_seg :irom0_0_phdr
   

@@ -20,5 +20,6 @@
 //===== neopixel Library
 
 bool esp32_neopixelWrite(Pin pin,unsigned char *rgbData, size_t rgbSize);
+void esp32_neopixelPinStateChanged(Pin pin); ///< Called from jshPinSetState - if it is the neopixel pin (e.g. after reset()), the RMT channel is set up again on the next write
 
 #endif /* ESP32_NEOPIXEL_H_ */

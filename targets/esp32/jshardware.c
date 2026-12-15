@@ -52,6 +52,7 @@
 #endif
 #include "soc/uart_reg.h"
 #include "esp_mac.h"
+#include "esp_random.h"
 #include "hal/gpio_ll.h"
 #include "esp_attr.h"
 #include "esp_wifi.h"
@@ -73,6 +74,9 @@
 
 #include "jshardwareI2c.h"
 #include "jshardwareSpi.h"
+#ifdef USE_NEOPIXEL
+#include "esp32_neopixel.h"
+#endif
 
 #include "esp_private/esp_clk.h"
 
@@ -194,6 +198,7 @@ void jshInit() {
   if(ESP32_Get_NVS_Status(ESP_NETWORK_BLE)) gattc_init();
 #endif
   jshInitDevices();
+  srand(esp_random());
   BITFIELD_CLEAR(jshPinSoftPWM);
   if (JSHPINSTATE_I2C != 13 || JSHPINSTATE_GPIO_IN_PULLDOWN != 6 || JSHPINSTATE_MASK != 15) {
     jsError("JshPinState #defines have changed, please update pinStateToString()");
@@ -323,6 +328,9 @@ void jshPinSetState(
     Pin pin,                 //!< The pin to have its state changed.
     JshPinState state        //!< The new desired state of the pin.
   ) {
+#ifdef USE_NEOPIXEL
+  esp32_neopixelPinStateChanged(pin);
+#endif
   if (g_pinState[pin] == JSHPINSTATE_DAC_OUT) disableDAC(pin);
   /* Make sure we kill software PWM if we set the pin state
    * after we've started it */
@@ -777,7 +785,7 @@ JsVarFloat jshReadVRef() {
 }
 
 unsigned int jshGetRandomNumber() {
-  return (unsigned int)rand();
+  return esp_random();
 }
 
 //===== Read-write flash =====
@@ -793,16 +801,21 @@ uint32_t jshFlashMax() {
 /**
  * Read data from flash memory into the buffer.
  *
- * This reads from flash using memory-mapped reads. Only works for the first 1MB and
- * requires 4-byte aligned reads.
- *
+ * Reads inside the Storage area are copied from the memory-mapped 'storage'
+ * partition, everything else uses esp_flash_read.
  */
 void jshFlashRead(
     void *buf,     //!< buffer to read into
     uint32_t addr, //!< Flash address to read from
     uint32_t len   //!< Length of data to read
   ) {
-
+  // Storage is memory mapped (main.c) - copying from there avoids an SPI transaction per read
+  extern char* romdata_storage;
+  if (romdata_storage && addr >= FLASH_SAVED_CODE_START &&
+      addr + len <= FLASH_SAVED_CODE_START + FLASH_SAVED_CODE_LENGTH) {
+    memcpy(buf, &romdata_storage[addr - FLASH_SAVED_CODE_START], len);
+    return;
+  }
   if(len == 1){ // Can't read a single byte using the API, so read 4 and select the byte requested
     uint word;
     esp_flash_read(NULL, &word, addr & 0xfffffffc,4);
