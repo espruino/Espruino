@@ -187,7 +187,7 @@ bool jshSPISendMany(IOEventFlags device, unsigned char *tx, unsigned char *rx, s
     spi_trans.length = tx_len*8;
     spi_trans.tx_buffer = tx;
     spi_trans.rx_buffer = rx;
-    spi_device_transmit(SPIChannels[channelPnt].spi, &spi_trans); // blocking
+    ret = spi_device_transmit(SPIChannels[channelPnt].spi, &spi_trans); // blocking
     if (ret != ESP_OK) {
       spi_Sending = false;
       jsExceptionHere(JSET_INTERNALERROR, "SPI Send Error %d", ret);
