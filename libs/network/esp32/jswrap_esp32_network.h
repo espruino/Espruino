@@ -28,6 +28,10 @@ void esp32_wifi_init();
 void jswrap_esp32_wifi_soft_init();
 
 const char *wifiReasonToString(int r);
+/// Called from the event loop (via jsnet_exec_pending) when a scan has completed (WIFI_EVENT_SCAN_DONE)
+void esp32_wifi_scan_done();
+/// Called from the event loop (via jsnet_exec_pending): if we don't seem to be connected to anything, stop wifi
+void stopWifiIfIdle();
 /**
  * Invoke the JavaScript callback to notify the program that an ESP8266
  * WiFi event has occurred.

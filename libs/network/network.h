@@ -149,11 +149,22 @@ int netSend(JsNetwork *net, SocketType socketType, int sckt, const void *buf, si
 // -------------------------------------------------------------------
 #define JS_EVENT_NET_STA_GOT_IP JS_EVENT_PREFIX"net_sta_ip"
 #define JS_EVENT_NET_STA_DISCONNECT JS_EVENT_PREFIX"net_sta_discon"
+#define JS_EVENT_NET_AP_START JS_EVENT_PREFIX"net_ap_start"
+#define JS_EVENT_NET_PING JS_EVENT_PREFIX"net_ping"
+#define JS_EVENT_NET_DNS JS_EVENT_PREFIX"net_dns"
+#define JS_EVENT_NET_SCAN JS_EVENT_PREFIX"net_scan"
 typedef enum {
   NETP_NONE,
   NETP_STA_CONNECTED, // see NETPendingSTAConnected
   NETP_STA_DISCONNECTED, // see NETPendingSTAConnected
   NETP_STA_GOT_IP, // see NETPendingSTAGotIP
+  NETP_AP_STA_JOINED, // see NETPendingAPStation
+  NETP_AP_STA_LEFT, // see NETPendingAPStation
+  NETP_AP_STARTED, // no data
+  NETP_AP_STOPPED, // no data
+  NETP_SCAN_DONE, // no data
+  NETP_PING, // see NETPendingPing
+  NETP_DNS_FOUND, // JsNetIPAddress, or no data if the lookup failed
 } NETPending;
 
 typedef struct {
@@ -168,6 +179,18 @@ typedef struct {
   JsNetIPAddress netmask;
   JsNetIPAddress gateway;
 } NETPendingSTAGotIP;
+
+typedef struct {
+  char mac[18]; // "xx:xx:xx:xx:xx:xx\0"
+} NETPendingAPStation; // a station joined/left our access point
+
+typedef struct {
+  uint32_t transmitted; // packets sent
+  uint32_t received; // replies received
+  uint32_t totalTime; // ms
+  uint32_t respTime; // ms (0 on timeout)
+  uint32_t bytes; // size of each reply
+} NETPendingPing; // a ping reply (or timeout)
 
 /// Add a new networking event to the queue with a buffer of data (or ptr=NULL for no data)
 void jsnet_queue_pending(NETPending netp, uint8_t *ptr, size_t len);
