@@ -208,6 +208,8 @@ These are for ESP8266:
 
 * `ESPR_EXCEPTION_HANDLER` installs a handler for the LoadStoreError exception (EXCCAUSE 3) that emulates 8/16 bit reads
   from flash or IRAM with an aligned 32 bit read, instead of rebooting. 8/16 bit writes still reboot.
+* `ESPR_RODATA_IN_FLASH` moves Espruino's const data (`.rodata`, mostly strings) from RAM to flash after linking,
+  which frees ~8.5kB RAM. Needs `ESPR_EXCEPTION_HANDLER`, because 8/16 bit reads from flash go through it (slower).
 
 ### chip
 
