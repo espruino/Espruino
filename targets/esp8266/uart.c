@@ -59,6 +59,10 @@ os_event_t    uart_recvTaskQueue[uart_recvTaskQueueLen];
 #define DBG1 uart1_sendStr_no_wait
 #define DBG2 os_printf
 
+// Used in the IRAM interrupt handler, so must stay in RAM (not .rodata/flash)
+static char uart_frm_err_msg[] = "FRM_ERR\r\n";
+static char uart_rx_ovf_msg[] = "RX OVF!!\r\n";
+
 
 LOCAL void uart0_rx_intr_handler(void *para);
 
@@ -252,7 +256,7 @@ uart0_rx_intr_handler(void *para)
   /*ALL THE FUNCTIONS CALLED IN INTERRUPT HANDLER MUST BE DECLARED IN RAM */
   /*IF NOT , POST AN EVENT AND PROCESS IN SYSTEM TASK */
     if(UART_FRM_ERR_INT_ST == (READ_PERI_REG(UART_INT_ST(uart_no)) & UART_FRM_ERR_INT_ST)){
-        DBG1("FRM_ERR\r\n");
+        DBG1(uart_frm_err_msg);
         // clear rx fifo (apparently this is not optional at this point)
         SET_PERI_REG_MASK(UART_CONF0(uart_no), UART_RXFIFO_RST);
         CLEAR_PERI_REG_MASK(UART_CONF0(uart_no), UART_RXFIFO_RST);
@@ -284,7 +288,7 @@ uart0_rx_intr_handler(void *para)
 
     }else if(UART_RXFIFO_OVF_INT_ST  == (READ_PERI_REG(UART_INT_ST(uart_no)) & UART_RXFIFO_OVF_INT_ST)){
         WRITE_PERI_REG(UART_INT_CLR(uart_no), UART_RXFIFO_OVF_INT_CLR);
-        DBG1("RX OVF!!\r\n");
+        DBG1(uart_rx_ovf_msg);
     }
 
 }

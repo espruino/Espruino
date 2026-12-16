@@ -328,6 +328,14 @@ void user_rf_pre_init() {
  *   B : rf init data
  *   C : sdk parameters
 */
+#ifdef ESPR_RODATA_IN_FLASH
+#ifndef ESPR_EXCEPTION_HANDLER
+#error "ESPR_RODATA_IN_FLASH needs ESPR_EXCEPTION_HANDLER"
+#endif
+// no lookup table for this switch: it runs before user_init(), before ESPR_EXCEPTION_HANDLER is installed,
+// and const data is in flash, so a 16 bit read from a table would crash (LoadStoreError)
+__attribute__((optimize("no-tree-switch-conversion")))
+#endif
 uint32 user_rf_cal_sector_set(void) {
   uint32_t rf_cal_sec = 0;
   switch (system_get_flash_size_map()) {
