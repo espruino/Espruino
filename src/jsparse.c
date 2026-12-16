@@ -1694,26 +1694,27 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
       }
     }
 #endif
+    // obj is 0 if we're only parsing (not executing) - but we must still parse the member
     JsVar *obj = isStatic ? classStaticFields : classPrototype;
-    if (obj) {
-      if (isGetter || isSetter || isConstructor || lex->tk=='(') { // function
-        JsVar *method = jspeFunctionDefinition(false);
-        if (isConstructor) {
-          jswrap_function_replaceWith(classFunction, method);
-  #ifndef ESPR_NO_GET_SET
-        } else if (isGetter || isSetter) {
-          jsvAddGetterOrSetter(obj, funcName, isGetter, method);
-  #endif
-        } else {
-          jsvObjectSetChildVar(obj, funcName, method);
-        }
-        jsvUnLock(method);
-      } else { // value
-        JSP_MATCH_WITH_CLEANUP_AND_RETURN('=',jsvUnLock4(funcName,classFunction,classStaticFields,classPrototype),0);
-        JsVar *value = jsvSkipNameAndUnLock(jspeAssignmentExpression());
-        jsvObjectSetChildVar(obj, funcName, value);
-        jsvUnLock(value);
+    if (isGetter || isSetter || isConstructor || lex->tk=='(') { // function
+      JsVar *method = jspeFunctionDefinition(false);
+      if (!obj) {
+        // not executing
+      } else if (isConstructor) {
+        jswrap_function_replaceWith(classFunction, method);
+#ifndef ESPR_NO_GET_SET
+      } else if (isGetter || isSetter) {
+        jsvAddGetterOrSetter(obj, funcName, isGetter, method);
+#endif
+      } else {
+        jsvObjectSetChildVar(obj, funcName, method);
       }
+      jsvUnLock(method);
+    } else { // value
+      JSP_MATCH_WITH_CLEANUP_AND_RETURN('=',jsvUnLock4(funcName,classFunction,classStaticFields,classPrototype),0);
+      JsVar *value = jsvSkipNameAndUnLock(jspeAssignmentExpression());
+      if (obj) jsvObjectSetChildVar(obj, funcName, value);
+      jsvUnLock(value);
     }
     while (lex->tk==';') JSP_ASSERT_MATCH(';');
 
@@ -1721,7 +1722,8 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
   }
   jsvUnLock(classPrototype);
   // Now add static fields - we have to do this here because jswrap_function_replaceWith will remove them otherwise!
-  jsvObjectAppendAll(classFunction, classStaticFields);
+  if (classFunction && classStaticFields) // not if we were only parsing (or out of memory)
+    jsvObjectAppendAll(classFunction, classStaticFields);
   jsvUnLock(classStaticFields);
 
   JSP_MATCH_WITH_CLEANUP_AND_RETURN('}',jsvUnLock(classFunction),0);
