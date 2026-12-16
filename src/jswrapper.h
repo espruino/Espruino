@@ -67,7 +67,10 @@ typedef enum {
 // reads. Telling the compiler to pack the structs defeats that, so we have to take it out.
 #define PACKED_JSW_SYM
 #endif
-#if defined(__arm64__) || defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__)
+/* On MacOS ARM64 specifically (not Mac x86 or other ARM64 like Rasbperry Pi), the compiler
+fails to build with `ld: pointer not aligned`. See https://github.com/orgs/espruino/discussions/6632
+and https://github.com/espruino/Espruino/pull/2830 */
 #undef PACKED_JSW_SYM
 #define PACKED_JSW_SYM __attribute__((aligned(2)))
 #endif
