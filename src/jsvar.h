@@ -420,6 +420,7 @@ bool jsvIsConstant(const JsVar *v);
 bool jsvIsFlashString(const JsVar *v);
 bool jsvIsNumeric(const JsVar *v);
 bool jsvIsFunction(const JsVar *v);
+bool jsvIsCallable(const JsVar *v); ///< Is this a function, or a built-in object like `String` that has a constructor and so can be called?
 bool jsvIsFunctionReturn(const JsVar *v); ///< Is this a function with an implicit 'return' at the start?
 bool jsvIsFunctionParameter(const JsVar *v);
 bool jsvIsObject(const JsVar *v);

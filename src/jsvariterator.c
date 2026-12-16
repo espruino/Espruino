@@ -38,7 +38,7 @@ bool jsvIterateCallback(
   // Handle the data being an object.
   else if (jsvIsObject(data)) {
     JsVar *callbackVar = jsvObjectGetChildIfExists(data, "callback");
-    if (jsvIsFunction(callbackVar)) {
+    if (jsvIsCallable(callbackVar)) {
       JsVar *result = jspExecuteFunction(callbackVar,0,0,NULL);
       jsvUnLock(callbackVar);
       if (jspIsInterrupted()) {
@@ -128,7 +128,7 @@ bool jsvIterateBufferCallback(
   // Handle the data being an object.
   else if (jsvIsObject(data)) {
     JsVar *callbackVar = jsvObjectGetChildIfExists(data, "callback");
-    if (jsvIsFunction(callbackVar)) {
+    if (jsvIsCallable(callbackVar)) {
       JsVar *result = jspExecuteFunction(callbackVar,0,0,NULL);
       jsvUnLock(callbackVar);
       if (result) {

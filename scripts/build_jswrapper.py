@@ -592,6 +592,11 @@ const JswSymPtr *jswGetConstructor(JsVar *parent) {
   return READ_FLASH_UINT8(&l->symbolChars[JSWSYMPTR_OFFSET(sym)]) ? 0 : sym;
 }
 
+JsVar *jswNewConstructorFunction(JsVar *parent) {
+  const JswSymPtr *sym = jswGetConstructor(parent);
+  return sym ? jsvNewNativeFunction(JSWSYMPTR_FUNCTION_PTR(sym), READ_FLASH_UINT16(&sym->functionSpec)) : 0;
+}
+
 JsVar *jswFindBuiltIn(JsVar *parentInstance, JsVar *parent, const char *name) {
 #ifndef ESPR_EMBED
   if (jsvIsRoot(parent)) {

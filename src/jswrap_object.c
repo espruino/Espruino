@@ -91,7 +91,7 @@ JsVar *jswrap_object_length(JsVar *parent) {
     l = (JsVarInt)jsvGetArrayBufferLength(parent);
   } else if (jsvIsString(parent)) {
     l = (JsVarInt)jsvGetStringLength(parent);
-  } else if (jsvIsFunction(parent)) {
+  } else if (jsvIsCallable(parent)) { // built-in functions like `String` have no parameters, so 0
     JsVar *args = jsvGetFunctionArgumentLength(parent);
     l = jsvGetArrayLength(args);
     jsvUnLock(args);
@@ -958,7 +958,7 @@ void jswrap_object_on_X(JsVar *parent, JsVar *event, JsVar *listener, bool addFi
     jsExceptionHere(JSET_TYPEERROR, "First argument must be String");
     return;
   }
-  if (!jsvIsFunction(listener) && !jsvIsString(listener)) {
+  if (!jsvIsCallable(listener) && !jsvIsString(listener)) {
     jsExceptionHere(JSET_TYPEERROR, "Second argument must be a function or a String");
     return;
   }
@@ -1398,6 +1398,14 @@ addTen(2) // returns 13
 ```
  */
 JsVar *jswrap_function_bind(JsVar *parent, JsVar *thisArg, JsVar *argsArray) {
+  if (jsvIsNativeObject(parent)) { // A built-in object like `String` - bind its constructor
+    JsVar *constructor = jswNewConstructorFunction(parent);
+    if (constructor) {
+      JsVar *fn = jswrap_function_bind(constructor, thisArg, argsArray);
+      jsvUnLock(constructor);
+      return fn;
+    }
+  }
   if (!jsvIsFunction(parent)) {
     jsExceptionExpecting(JSET_TYPEERROR, "Function", parent);
     return 0;

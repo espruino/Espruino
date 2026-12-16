@@ -36,5 +36,22 @@ String.prototype.twice = function() { return this+this; };
 r.push("ab".twice() === "abab");
 delete String.prototype.twice;
 
-result = r.every(x=>x===true);
-if (!result) print(r);
+// Built-in constructors can be used anywhere a function can
+r.push(JSON.stringify([1,2].map(String)) === '["1","2"]');
+r.push(JSON.stringify([1,0,2].filter(Boolean)) === '[1,2]');
+r.push(new Uint8Array([1,2]).map(Number).length === 2);
+r.push("a1b2".replace(/\d/g,Number) === "a1b2");
+r.push(String.bind(undefined,7)() === "7");
+r.push(String.apply(undefined,[8]) === "8");
+r.push(JSON.stringify({a:String,b:1}) === '{"b":1}');
+r.push(String(String) === "function () { [native code] }");
+r.push(String.length === 0);
+var gotTimeout = false;
+setTimeout(Boolean, 1); // must not throw
+Promise.resolve(3).then(String).then(x => gotTimeout = x==="3");
+
+setTimeout(function() {
+  r.push(gotTimeout);
+  result = r.every(x=>x===true);
+  if (!result) print(r);
+}, 10);

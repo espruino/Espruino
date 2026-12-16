@@ -48,7 +48,7 @@ static void handlePipeClose(JsVar *arr, JsvObjectIterator *it, JsVar* pipe) {
       /* call write fn - we ignore drain/etc here because the source has
       just closed and we want to get this sorted quickly */
       JsVar *writeFunc = jspGetNamedField(destination, "write", false);
-      if (jsvIsFunction(writeFunc)) { // do the objects have the necessary methods on them?
+      if (jsvIsCallable(writeFunc)) { // do the objects have the necessary methods on them?
         jsvUnLock(jspExecuteFunction(writeFunc, destination, 1, &buffer));
       }
       jsvUnLock(writeFunc);
@@ -65,13 +65,13 @@ static void handlePipeClose(JsVar *arr, JsvObjectIterator *it, JsVar* pipe) {
       jswrap_object_removeAllListeners_cstr(destination, "close");
       // execute the 'end' function
       JsVar *endFunc = jspGetNamedField(destination, "end", false);
-      if (jsvIsFunction(endFunc)) {
+      if (jsvIsCallable(endFunc)) {
         jsvUnLock(jspExecuteFunction(endFunc, destination, 0, 0));
       }
       jsvUnLock(endFunc);
       // execute the 'close' function
       JsVar *closeFunc = jspGetNamedField(destination, "close", false);
-      if (jsvIsFunction(closeFunc)) {
+      if (jsvIsCallable(closeFunc)) {
         jsvUnLock(jspExecuteFunction(closeFunc, destination, 0, 0));
       }
       jsvUnLock(closeFunc);
@@ -84,7 +84,7 @@ static void handlePipeClose(JsVar *arr, JsvObjectIterator *it, JsVar* pipe) {
       jswrap_object_removeAllListeners_cstr(source, "close");
       // execute the 'close' function
       JsVar *closeFunc = jspGetNamedField(source, "close", false);
-      if (jsvIsFunction(closeFunc)) {
+      if (jsvIsCallable(closeFunc)) {
         jsvUnLock(jspExecuteFunction(closeFunc, source, 0, 0));
       }
       jsvUnLock(closeFunc);
@@ -107,7 +107,7 @@ static bool handlePipe(JsVar *arr, JsvObjectIterator *it, JsVar* pipe) {
   if(source && destination && chunkSize) {
     JsVar *readFunc = jspGetNamedField(source, "read", false);
     JsVar *writeFunc = jspGetNamedField(destination, "write", false);
-    if (jsvIsFunction(readFunc) && jsvIsFunction(writeFunc)) { // do the objects have the necessary methods on them?
+    if (jsvIsCallable(readFunc) && jsvIsCallable(writeFunc)) { // do the objects have the necessary methods on them?
       JsVar *buffer = jspExecuteFunction(readFunc, source, 1, &chunkSize);
       if(buffer) {
         JsVarInt bufferSize = jsvGetLength(buffer);
@@ -123,9 +123,9 @@ static bool handlePipe(JsVar *arr, JsvObjectIterator *it, JsVar* pipe) {
         dataTransferred = true; // so we don't close the pipe if we get an empty string
       }
     } else {
-      if(!jsvIsFunction(readFunc))
+      if(!jsvIsCallable(readFunc))
         jsExceptionHere(JSET_ERROR, "Source Stream does not implement the required read(length) method");
-      if(!jsvIsFunction(writeFunc))
+      if(!jsvIsCallable(writeFunc))
         jsExceptionHere(JSET_ERROR, "Destination Stream does not implement the required write(buffer) method");
     }
     jsvUnLock2(readFunc, writeFunc);
@@ -270,8 +270,8 @@ void jswrap_pipe(JsVar* source, JsVar* dest, JsVar* options) {
     }
     JsVar *readFunc = jspGetNamedField(source, "read", false);
     JsVar *writeFunc = jspGetNamedField(dest, "write", false);
-    if(jsvIsFunction(readFunc)) {
-      if(jsvIsFunction(writeFunc)) {
+    if(jsvIsCallable(readFunc)) {
+      if(jsvIsCallable(writeFunc)) {
         JsVarInt chunkSize = 64;
         bool callEnd = true;
         // parse Options Object

@@ -373,7 +373,7 @@ static JsVar *_jswrap_string_replace(JsVar *parent, JsVar *subStr, JsVar *newSub
   // Use RegExp if one is passed in
   if (jsvIsInstanceOf(subStr, "RegExp")) {
     JsVar *replace;
-    if (jsvIsFunction(newSubStr) || jsvIsString(newSubStr))
+    if (jsvIsCallable(newSubStr) || jsvIsString(newSubStr))
       replace = jsvLockAgain(newSubStr);
     else
       replace = jsvAsString(newSubStr);
@@ -393,7 +393,7 @@ static JsVar *_jswrap_string_replace(JsVar *parent, JsVar *subStr, JsVar *newSub
       JsVarInt len = (JsVarInt)jsvGetStringLength(matchStr);
       // do the replacement
       jsvStringIteratorAppendString(&dst, str, (size_t)lastIndex, (idx-lastIndex)); // the string before the match
-      if (jsvIsFunction(replace)) {
+      if (jsvIsCallable(replace)) {
         unsigned int argCount = 0;
         JsVar *args[13];
         args[argCount++] = jsvLockAgain(matchStr);

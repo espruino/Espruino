@@ -2043,11 +2043,11 @@ void jswrap_espruino_mapInPlace(JsVar *from, JsVar *to, JsVar *map, JsVarInt bit
     jsExceptionHere(JSET_ERROR, "First 2 arguments should be array buffers");
     return;
   }
-  if (map && !jsvIsArray(map) && !jsvIsArrayBuffer(map) && !jsvIsFunction(map)) {
+  if (map && !jsvIsArray(map) && !jsvIsArrayBuffer(map) && !jsvIsCallable(map)) {
     jsExceptionHere(JSET_ERROR, "Third argument should be a function or array");
     return;
   }
-  bool isFn = jsvIsFunction(map);
+  bool isFn = jsvIsCallable(map);
   int bitsFrom = 8*(int)JSV_ARRAYBUFFER_GET_SIZE(from->varData.arraybuffer.type);
   bool msbFirst = true;
   if (bits<0) {
@@ -3080,7 +3080,7 @@ JsVar *jswrap_espruino_decodeUTF8(JsVar *str, JsVar *lookup, JsVar *replaceFn) {
         replace = jsvSkipNameAndUnLock(jsvFindChildFromVar(lookup, index, false));
         jsvUnLock(index);
       }
-      if (!replace && jsvIsFunction(replaceFn)) {
+      if (!replace && jsvIsCallable(replaceFn)) {
         JsVar *v = jsvNewFromInteger(cp);
         replace = jspExecuteFunction(replaceFn, NULL, 1, &v);
         jsvUnLock(v);

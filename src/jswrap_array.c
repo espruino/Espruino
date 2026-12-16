@@ -299,7 +299,7 @@ static JsVar *_jswrap_array_iterate_with_callback(
     jsExceptionHere(JSET_ERROR, "Must be called on something iterable");
     return 0;
   }
-  if (!jsvIsFunction(funcVar)) {
+  if (!jsvIsCallable(funcVar)) {
     jsExceptionHere(JSET_ERROR, "First argument must be a function");
     return 0;
   }
@@ -585,7 +585,7 @@ JsVar *jswrap_array_reduce(JsVar *parent, JsVar *funcVar, JsVar *initialValue) {
     jsExceptionHere(JSET_ERROR, "Must be called on something iterable");
     return 0;
   }
-  if (!jsvIsFunction(funcVar)) {
+  if (!jsvIsCallable(funcVar)) {
     jsExceptionHere(JSET_ERROR, "First argument must be a function");
     return 0;
   }
@@ -1030,7 +1030,7 @@ It will cause non-spec-compliant behaviour.
 ```
  */
 JsVar *jswrap_array_sort (JsVar *array, JsVar *compareFn) {
-  if (!jsvIsUndefined(compareFn) && !jsvIsFunction(compareFn)) {
+  if (!jsvIsUndefined(compareFn) && !jsvIsCallable(compareFn)) {
     jsExceptionExpecting(JSET_ERROR, "compare function", compareFn);
     return 0;
   }

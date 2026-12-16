@@ -294,7 +294,7 @@ static bool jsfGetJSONForObjectItWithCallback(JsvObjectIterator *it, JSONFlags f
     JsVar *index = jsvObjectIteratorGetKey(it);
     JsVar *item = jsvGetValueOfName(index);
     bool hidden = jsvIsInternalObjectKey(index) ||
-        ((flags & JSON_IGNORE_FUNCTIONS) && jsvIsFunction(item)) ||
+        ((flags & JSON_IGNORE_FUNCTIONS) && jsvIsCallable(item)) ||
         ((flags&JSON_NO_UNDEFINED) && jsvIsUndefined(item)) ||
         jsvIsGetterOrSetter(item);
     if (!hidden) {
@@ -447,7 +447,7 @@ void jsfGetJSONWithCallback(JsVar *var, JsVar *varName, JSONFlags flags, const c
       cbprintf(user_callback, user_data, asArray?"]":"])");
       if (isBasicArrayBuffer && !asArray) cbprintf(user_callback, user_data, ".buffer");
     }
-  } else if (jsvIsNativeObject(var) && jswGetConstructor(var)) { // a built-in function like `String`
+  } else if (jsvIsNativeObject(var) && jsvIsCallable(var)) { // a built-in function like `String`
     cbprintf(user_callback, user_data, (flags & JSON_IGNORE_FUNCTIONS) ? "undefined" : "function () { [native code] }");
   } else if (jsvIsObject(var)) {
 #ifndef ESPR_EMBED
@@ -486,7 +486,7 @@ void jsfGetJSONWithCallback(JsVar *var, JsVar *varName, JSONFlags flags, const c
         JsVar *toStringFn = 0;
         if (flags & JSON_ALLOW_TOJSON)
           toStringFn = jspGetNamedField(var, "toJSON", false);
-        if (jsvIsFunction(toStringFn)) {
+        if (jsvIsCallable(toStringFn)) {
           JsVar *varNameStr = varName ? jsvAsString(varName) : 0;
           JsVar *result = jspExecuteFunction(toStringFn,var,1,&varNameStr);
           jsvUnLock(varNameStr);

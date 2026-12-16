@@ -152,7 +152,7 @@ NO_INLINE JsVar *jspGetProtoOf(JsVar *object) {
     proto = jsvSkipNameAndUnLock(jswFindBuiltIn(object, object, JSPARSE_INHERITS_VAR));
   if (!proto) {
     const char *objName = jswGetBasicObjectName(object);
-    if (jsvIsNativeObject(object) && jswGetConstructor(object))
+    if (jsvIsNativeObject(object) && jsvIsCallable(object))
       objName = "Function";
     if (objName) {
       proto = jspFindPrototypeFor(objName);
@@ -486,9 +486,8 @@ NO_INLINE JsVar *jspeFunctionCall(JsVar *function, JsVar *functionName, JsVar *t
 
     if (jsvIsNativeObject(function)) {
       // A built-in object like `String` - call its constructor
-      const JswSymPtr *sym = jswGetConstructor(function);
-      if (sym) {
-        JsVar *constructor = jsvNewNativeFunction(JSWSYMPTR_FUNCTION_PTR(sym), READ_FLASH_UINT16(&sym->functionSpec));
+      JsVar *constructor = jswNewConstructorFunction(function);
+      if (constructor) {
         returnVar = jspeFunctionCall(constructor, functionName, thisArg, isParsing, argCount, argPtr);
         jsvUnLock(constructor);
         return returnVar;
@@ -906,7 +905,7 @@ static NO_INLINE JsVar *jspGetNamedFieldInParents(JsVar *object, const char* nam
     if (!returnName || jsvIsName(child)) return returnName ? child : jsvSkipNameAndUnLock(child);
   } else if (strcmp(name, JSPARSE_PROTOTYPE_VAR)==0) {
     // If not found and is the prototype of a function, create it
-    if (jsvIsFunction(object) || jsvIsNativeObject(object)) {
+    if (jsvIsCallable(object)) {
       JsVar *proto = jsvNewObject(); // prototype is supposed to be an object
       child = jsvAddNamedChild(object, proto, JSPARSE_PROTOTYPE_VAR);
       jspEnsureIsPrototype(object, child);
@@ -1099,7 +1098,7 @@ HOT_FUNCTION JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
 
 NO_INLINE JsVar *jspeConstruct(JsVar *func, JsVar *funcName, bool hasArgs) {
   assert(JSP_SHOULD_EXECUTE);
-  if (!jsvIsFunction(func) && !(jsvIsNativeObject(func) && jswGetConstructor(func))) {
+  if (!jsvIsCallable(func)) {
     jsExceptionHere(JSET_ERROR, "Constructor should be a function, but is %t", func);
     return 0;
   }
@@ -1658,7 +1657,7 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
     }
     JSP_MATCH_WITH_CLEANUP_AND_RETURN(LEX_ID,jsvUnLock4(extendsFrom,classFunction,classStaticFields,classPrototype),0);
     if (classPrototype) {
-      if (jsvIsFunction(extendsFrom) || jsvIsNativeObject(extendsFrom)) {
+      if (jsvIsFunction(extendsFrom) || jsvIsNativeObject(extendsFrom)) { // allow built-ins like ArrayBufferView with no constructor
         JsVar *extendsFromProto = jspGetNamedField(extendsFrom, JSPARSE_PROTOTYPE_VAR, false);
         if (extendsFromProto) {
           jsvObjectSetChild(classPrototype, JSPARSE_INHERITS_VAR, extendsFromProto);
@@ -2047,7 +2046,7 @@ static NO_INLINE JsVar *jspeBinaryIn(JsVar *a, JsVar *b) {
 static NO_INLINE JsVar *jspeBinaryInstanceOf(JsVar *a, JsVar *b) {
   bool inst = false;
   JsVar *bv = jsvSkipName(b);
-  if (!jsvIsFunction(bv) && !jsvIsNativeObject(bv)) {
+  if (!jsvIsFunction(bv) && !jsvIsNativeObject(bv)) { // allow built-ins like ArrayBufferView with no constructor
     jsExceptionExpecting(JSET_ERROR, "function on RHS", bv);
   } else {
     JsVar *bproto = jspGetNamedField(bv, JSPARSE_PROTOTYPE_VAR, false);
@@ -3167,7 +3166,7 @@ JsVar *jspGetConstructor(JsVar *object) {
   JsVar *proto = jspGetPrototype(object);
   if (proto) {
     JsVar *constr = jsvObjectGetChildIfExists(proto, JSPARSE_CONSTRUCTOR_VAR);
-    if (jsvIsFunction(constr) || jsvIsNativeObject(constr)) {
+    if (jsvIsCallable(constr)) {
       jsvUnLock(proto);
       return constr;
     }

@@ -54,7 +54,7 @@ void jstOnRunInterruptJSEvent(const uint8_t *eventData, unsigned int eventLen) {
     JsVar *timerFns = jsvObjectGetChildIfExists(execInfo.hiddenRoot, JSI_TIMER_RUN_JS_NAME);
     if (timerFns) {
       JsVar *fn = jsvGetArrayItem(timerFns, timerIdx);
-      if (jsvIsFunction(fn)) {
+      if (jsvIsCallable(fn)) {
         jsvUnLock(jspExecuteFunction(fn, execInfo.root, 0, NULL));
         jsiCheckErrors(false); // check for any errors and report them
       }
@@ -306,7 +306,7 @@ int jswrap_timer_add(JsVar *timer) {
     if (pins[0] != PIN_UNDEFINED) evtType = UET_SET;
     else jsExceptionHere(JSET_ERROR, "`pin` required for SET timer");
   } else if (jsvIsStringIEqual(type, "EXEC")) {
-    if (ptr || jsvIsFunction(fn)) evtType = UET_EXECUTE;
+    if (ptr || jsvIsCallable(fn)) evtType = UET_EXECUTE;
     else jsExceptionHere(JSET_ERROR, "`ptr` or `fn` required for EXEC timer");
   } else jsExceptionHere(JSET_ERROR, "Unsupported timer type %q", type);
   jsvUnLock(type);
@@ -325,7 +325,7 @@ int jswrap_timer_add(JsVar *timer) {
       task->data.set.pins[i] = pins[i];
     task->data.set.value = value;
   } else if (evtType == UET_EXECUTE) {
-    if (jsvIsFunction(fn)) { // if a function is passed we use EXEC_RUN_INTERRUPT_JS
+    if (jsvIsCallable(fn)) { // if a function is passed we use EXEC_RUN_INTERRUPT_JS
       JsVar *timerFns = jsvObjectGetChild(execInfo.hiddenRoot, JSI_TIMER_RUN_JS_NAME, JSV_ARRAY); // set the timer function in the hidden scope so we can look it up later
       if (timerFns) jsvSetArrayItem(timerFns, idx, fn);
       jsvUnLock(timerFns);

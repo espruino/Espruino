@@ -136,6 +136,8 @@ const JswSymList *jswGetSymbolListForObject(JsVar *parent);
 
 /// If the given native object has a constructor (so can be called), return the symbol for it
 const JswSymPtr *jswGetConstructor(JsVar *parent);
+/// Create a native function for the constructor of a built-in object like `String`, or 0 if it has none
+JsVar *jswNewConstructorFunction(JsVar *parent);
 
 /// Given the name of an Object, see if we should set it up as a builtin or not
 bool jswIsBuiltInObject(const char *name);

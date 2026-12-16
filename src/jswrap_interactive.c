@@ -523,7 +523,7 @@ returned by `setTimeout` into the `clearTimeout` function.
  */
 JsVar *_jswrap_interface_setTimeoutOrInterval(JsVar *func, JsVarFloat interval, JsVar *args, bool isTimeout) {
   // NOTE: The 5 sec delay mentioned in the description is handled by jshSleep
-  if (!jsvIsFunction(func) && !jsvIsString(func)) {
+  if (!jsvIsCallable(func) && !jsvIsString(func)) {
     jsExceptionHere(JSET_ERROR, "Function or String not supplied!");
     return 0;
   }
