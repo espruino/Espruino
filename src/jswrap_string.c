@@ -136,13 +136,6 @@ JsVar *jswrap_string_charAt_undefined(JsVar *parent, JsVarInt idx) {
   int uChar = _jswrap_string_charCodeAt(parent, idx);
   if (uChar<0) return 0;
 #ifdef ESPR_UNICODE_SUPPORT
-  // Only UTF8-encode the result if the SOURCE string is itself a UTF8
-  // string (so the single character is a real multi-byte codepoint). For a
-  // plain/raw (byte-based) string, charAt/str[i] must return the raw byte
-  // unchanged: re-encoding a high byte (>=0x80) as a 2-byte UTF8 sequence
-  // "taints" the character, and any later concatenation / Array.join /
-  // substring that then re-tags the result as UTF8 corrupts the raw bytes
-  // (the second operand's bytes turn into garbage - see the bug report).
   if (jsvIsUTF8String(parent) && jsUTF8Bytes(uChar)>1) {
     char uBuf[4];
     unsigned int l = jsUTF8Encode(uChar, uBuf);
