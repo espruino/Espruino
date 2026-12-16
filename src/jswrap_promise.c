@@ -64,7 +64,7 @@ static JsVar *jspromise_create_prombox(JsVar ** promise);
 
 static bool _jswrap_promise_is_promise(JsVar *promise) {
   JsVar *constr = jspGetConstructor(promise);
-  bool isPromise = constr && (void*)constr->varData.native.ptr==(void*)jswrap_promise_constructor;
+  bool isPromise = constr && jspIsConstructor(constr, "Promise");
   jsvUnLock(constr);
   return isPromise;
 }

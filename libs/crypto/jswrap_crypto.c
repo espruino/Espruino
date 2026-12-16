@@ -70,7 +70,7 @@ JS.
   "type" : "staticproperty",
   "class" : "crypto",
   "name" : "AES",
-  "generate_full" : "jspNewBuiltin(\"AES\");",
+  "generate_full" : "jsvSkipNameAndUnLock(jswFindBuiltIn(execInfo.root, execInfo.root, \"AES\"))",
   "return" : ["JsVar"],
   "return_object" : "AES",
   "ifdef" : "USE_AES"

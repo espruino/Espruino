@@ -87,34 +87,6 @@ def FATAL_ERROR(s):
 
 # ------------------------------------------------------------------------------------------------------
 
-def getConstructorTestFor(className, variableName):
-    # IMPORTANT - we expect built-in objects to be native functions with a pointer to
-    # their constructor function inside
-    for jsondata in jsondatas:
-      if jsondata["type"]=="constructor" and jsondata["name"]==className:
-        if variableName=="constructorPtr": # jsvIsNativeFunction/etc has already been done
-          return "constructorPtr==(void*)"+jsondata["generate"];
-        else:
-          return "jsvIsNativeFunction("+variableName+") && (void*)"+variableName+"->varData.native.ptr==(void*)"+jsondata["generate"];
-    print("No constructor found for "+className)
-    exit(1)
-
-def getTestFor(className, static):
-  if static:
-    return getConstructorTestFor(className, "parent");
-  else:
-    if className=="String": return "jsvIsString(parent)"
-    if className=="Pin": return "jsvIsPin(parent)"
-    if className=="Integer": return "jsvIsInt(parent)"
-    if className=="Double": return "jsvIsFloat(parent)"
-    if className=="Number": return "jsvIsNumeric(parent)"
-    if className=="Object": return "parent" # we assume all are objects
-    if className=="Array": return "jsvIsArray(parent)"
-    if className=="ArrayBuffer": return "jsvIsArrayBuffer(parent) && parent->varData.arraybuffer.type==ARRAYBUFFERVIEW_ARRAYBUFFER"
-    if className=="ArrayBufferView": return "jsvIsArrayBuffer(parent) && parent->varData.arraybuffer.type!=ARRAYBUFFERVIEW_ARRAYBUFFER"
-    if className=="Function": return "jsvIsFunction(parent)"
-    return getConstructorTestFor(className, "constructorPtr");
-
 def toArgumentType(argName):
   if argName=="": return "JSWAT_VOID";
   if argName=="JsVar": return "JSWAT_JSVAR";
@@ -172,6 +144,7 @@ def getResult(func):
   return result
 
 def getArgumentSpecifier(jsondata):
+  if jsondata["type"]=="symboltable": return "JSWAT_SYMBOL_TABLE"
   params = getParams(jsondata)
   result = getResult(jsondata);
   s = [ toArgumentType(result[0]) ]
@@ -229,14 +202,17 @@ def addSymbolNames(names):
   return base, offsets
 
 def codeOutSymbolTable(builtin):
-  codeName = builtin["name"]
+  codeName = builtin["name"].replace(".","_")
+  builtin["codeName"] = codeName
+  for sym in builtin["functions"]:
+    if not "symbolName" in sym: sym["symbolName"] = sym["name"]
   # sort by name
-  builtin["functions"] = sorted(builtin["functions"], key=lambda n: n["name"]);
+  builtin["functions"] = sorted(builtin["functions"], key=lambda n: n["symbolName"]);
   # output tables
   listSymbols = []
   listCharItems = []
   for sym in builtin["functions"]:
-    symName = sym["name"];
+    symName = sym["symbolName"];
 
     if builtin["name"]=="global" and symName in libraries:
       continue # don't include libraries on global namespace
@@ -257,9 +233,6 @@ def codeOutSymbolTable(builtin):
   builtin["symbolTableBase"] = base
   builtin["symbolTableCount"] = str(len(listSymbols));
   codeOut("static const JswSymPtr jswSymbols_"+codeName+"[] FLASH_SECT = {\n  "+",\n  ".join(listSymbols)+"\n};");
-
-def codeOutBuiltins(indent, builtin):
-  codeOut(indent+"jswBinarySearch(&jswSymbolTables["+builtin["indexName"]+"], parent, name);");
 
 #================== to remove JS-definitions given by blacklist==============
 def delete_by_indices(lst, indices):
@@ -315,28 +288,70 @@ if 'BLACKLIST' in os.environ:
 
 includes = common.get_includes_from_jsondata(jsondatas)
 
-# work out what we have actually got
-classes = []
-constructors = []
+# Work out what built-in objects we have. Each one gets its own symbol table, and when it's
+# referenced from JS a 'native object' is created that points to that table (see jswCreateFromSymbolTable).
+#   'global'      - global functions/variables, and a reference to every built-in class
+#   'X'           - static methods/properties of class or library X. Also contains 'prototype' (a reference
+#                   to 'X.prototype') and X's constructor, which has an empty name so it's always the first item
+#   'X.prototype' - methods/properties of instances of class X (and '__proto__' if X inherits from something)
+libraries = []
 for jsondata in jsondatas:
-  if "class" in jsondata :
-    if not jsondata["class"] in classes:
-      classes.append(jsondata["class"])
-  if jsondata["type"]=="constructor":
-    if not jsondata["name"] in constructors:
-      constructors.append(jsondata["name"])
-    if not "return" in jsondata:
-      FATAL_ERROR("Constructors MUST return something: "+jsondata["name"]+":"+jsondata["filename"]+"\n");
+  if jsondata["type"]=="library":
+    print("Found library "+jsondata["class"])
+    libraries.append(jsondata["class"])
 
-# Add constructors if we need them
+classes = OrderedDict() # class name -> 'class' JSON (or {} if there isn't one)
+for jsondata in jsondatas:
+  if "class" in jsondata and not jsondata["class"] in classes:
+    classes[jsondata["class"]] = {}
+  if jsondata["type"]=="class":
+    classes[jsondata["class"]] = jsondata
+  if jsondata["type"]=="constructor" and not "return" in jsondata:
+    FATAL_ERROR("Constructors MUST return something: "+jsondata["name"]+":"+jsondata["filename"]+"\n");
+
+symbolTables = OrderedDict()
+def getSymbolTable(name):
+  if not name in symbolTables:
+    symbolTables[name] = { "name" : name, "functions" : [] }
+  return symbolTables[name]
+getSymbolTable("global") # global MUST be the first symbol table
+
+print("Classifying Functions")
+for jsondata in jsondatas:
+  if not "name" in jsondata: continue
+  t = jsondata["type"]
+  if t=="constructor":
+    jsondata["symbolName"] = "" # empty name, so it's always first in the table
+    getSymbolTable(jsondata["class"])["functions"].append(jsondata)
+  elif t=="method" or t=="property":
+    getSymbolTable(jsondata["class"]+".prototype")["functions"].append(jsondata)
+  elif t in ["staticmethod","staticproperty","function","variable","object"]:
+    getSymbolTable(jsondata["class"] if "class" in jsondata else "global")["functions"].append(jsondata)
+
+# Functions to return the prototype of classes that others inherit from (eg ArrayBufferView)
+prototypeGetters = {}
+def addSymbolTableRef(table, name, target):
+  getSymbolTable(target)
+  table["functions"].append({ "type" : "symboltable", "name" : name, "symbolTable" : target })
 for className in classes:
-  if not className in constructors:
-    jsondatas.append({
-        "type":"constructor", "class": className,  "name": className,
-        "generate_full" : "NULL", # return undefined means 'new X' uses the object that was returned, which is correct
-        "filename" : "jswrapper.c",
-        "return" : [ "JsVar", "" ]
-    });
+  classData = classes[className]
+  if "prototype" in classData:
+    parent = classData["prototype"]
+    prototypeGetters[parent] = "gen_jswrap_"+parent+"_prototype"
+    getSymbolTable(className+".prototype")["functions"].append({
+      "type" : "variable", "name" : "__proto__",
+      "generate" : prototypeGetters[parent], "return" : [ "JsVar", "" ] })
+  table = getSymbolTable(className)
+  if className+".prototype" in symbolTables:
+    addSymbolTableRef(table, "prototype", className+".prototype")
+  if not className in libraries:
+    addSymbolTableRef(symbolTables["global"], className, className)
+symbolTableNames = list(symbolTables.keys())
+for name in symbolTables:
+  symbolTables[name]["index"] = symbolTableNames.index(name)
+  for sym in symbolTables[name]["functions"]:
+    if sym["type"]=="symboltable":
+      sym["generate"] = str(symbolTableNames.index(sym["symbolTable"]))
 
 # ------------------------------------------------------------------------------------------------------
 #print(json.dumps(tree, sort_keys=True, indent=2))
@@ -454,6 +469,7 @@ codeOut("""
 // word accesses
 JsVar *jswBinarySearch(const JswSymList *symbolsPtr, JsVar *parent, const char *name) {
   uint8_t symbolCount = READ_FLASH_UINT8(&symbolsPtr->symbolCount);
+  if (!*name) return 0; // the constructor has an empty name - don't let it be found
   int searchMin = 0;
   int searchMax = symbolCount - 1;
   while (searchMin <= searchMax) {
@@ -464,6 +480,8 @@ JsVar *jswBinarySearch(const JswSymList *symbolsPtr, JsVar *parent, const char *
       unsigned short functionSpec = READ_FLASH_UINT16(&sym->functionSpec);
       if ((functionSpec & JSWAT_EXECUTE_IMMEDIATELY_MASK) == JSWAT_EXECUTE_IMMEDIATELY)
         return jsnCallFunction(JSWSYMPTR_FUNCTION_PTR(sym), functionSpec, parent, 0, 0);
+      if ((functionSpec & JSWAT_EXECUTE_IMMEDIATELY_MASK) == JSWAT_SYMBOL_TABLE)
+        return jswCreateFromSymbolTable((int)(size_t)JSWSYMPTR_FUNCTION_PTR(sym));
       return jsvNewNativeFunction(JSWSYMPTR_FUNCTION_PTR(sym), functionSpec);
     } else {
       if (cmp<0) {
@@ -486,51 +504,20 @@ codeOut('// --------------------------------------------------------------------
 codeOut('');
 codeOut('');
 
-print("Finding Libraries")
-libraries = []
-for jsondata in jsondatas:
-  if jsondata["type"]=="library":
-    print("Found library "+jsondata["class"])
-    libraries.append(jsondata["class"])
-
-print("Classifying Functions")
-builtins = OrderedDict()
-for jsondata in jsondatas:
-  if "name" in jsondata:
-    #print(json.dumps(jsondata, sort_keys=True, indent=2))
-    jsondata["static"] = not (jsondata["type"]=="property" or jsondata["type"]=="method")
-
-    testCode = "!parent"
-    builtinName = "global"
-    className = "global"
-    isProto = False
-    if not jsondata["type"]=="constructor":
-      if "class" in jsondata:
-        testCode = getTestFor(jsondata["class"], jsondata["static"])
-        className = jsondata["class"]
-        builtinName = className
-        if not jsondata["static"]:
-          isProto = True
-          builtinName = builtinName+"_proto";
-
-    if not testCode in builtins:
-      print("Adding "+testCode+" to builtins ("+className+")")
-      builtins[testCode] = { "name" : builtinName, "className" : className, "isProto" : isProto, "functions" : [] }
-    builtins[testCode]["functions"].append(jsondata);
-
 # For the ESP8266 we want to put the structures into flash, we need a fresh section 'cause the
 # .irom.literal section used elsewhere has different readability attributes, sigh
 codeOut("#ifdef ESP8266\n#define FLASH_SECT __attribute__((section(\".irom.literal2\"))) __attribute__((aligned(4)))");
 codeOut("#else\n#define FLASH_SECT\n#endif\n");
 
+for parent in prototypeGetters:
+  codeOut("static JsVar *"+prototypeGetters[parent]+"() {")
+  codeOut("  return jspFindPrototypeFor(\""+parent+"\");")
+  codeOut("}")
+codeOut('')
+
 print("Outputting Symbol Tables")
-idx = 0
-for b in builtins:
-  builtin = builtins[b]
-  codeOutSymbolTable(builtin);
-  builtins[b]["indexName"] = "jswSymbolIndex_"+builtin["name"];
-  codeOut("static const unsigned char "+builtin["indexName"]+" = "+str(idx)+";");
-  idx = idx + 1
+for name in symbolTables:
+  codeOutSymbolTable(symbolTables[name]);
 codeOut('');
 codeOut('');
 
@@ -577,128 +564,56 @@ codeOut("FLASH_STR(jswSymbolNames, \"" + re.sub(r'\0(?=[0-7])', r'\\000', symbol
 codeOut('');
 # output the symbol table array referencing the above strings
 codeOut('const JswSymList jswSymbolTables[] FLASH_SECT = {');
-for b in builtins:
-  builtin = builtins[b]
-  codeOut("  {"+", ".join(["jswSymbols_"+builtin["name"], "&jswSymbolNames["+str(builtin["symbolTableBase"])+"]", builtin["symbolTableCount"]])+"},");
+for name in symbolTables:
+  builtin = symbolTables[name]
+  codeOut("  {"+", ".join(["jswSymbols_"+builtin["codeName"], "&jswSymbolNames["+str(builtin["symbolTableBase"])+"]", builtin["symbolTableCount"]])+"}, // "+str(builtin["index"])+": "+name);
 codeOut('};');
-
 codeOut('');
 codeOut('');
 
-codeOut('const JswSymList *jswGetSymbolListForConstructorProto(JsVar *constructor) {')
-codeOut('  void *constructorPtr = constructor->varData.native.ptr;')
-for className in builtins:
-  builtin = builtins[className]
-  if builtin["isProto"] and "constructorPtr" in className:
-    codeOut("  if ("+className+") return &jswSymbolTables["+builtin["indexName"]+"];");
-codeOut('  return 0;')
-codeOut('}')
+codeOut("""
+JsVar *jswCreateFromSymbolTable(int tableIndex) {
+  JsVar *v = jsvNewWithFlags(JSV_OBJECT | JSV_NATIVE);
+  if (v) v->varData.nativeObject = (uint16_t)tableIndex;
+  return v;
+}
 
-codeOut('')
-codeOut('')
+const JswSymList *jswGetSymbolListForObject(JsVar *parent) {
+  if (jsvIsNativeObject(parent)) return &jswSymbolTables[parent->varData.nativeObject];
+  if (jsvIsRoot(parent)) return &jswSymbolTables[0];
+  return 0;
+}
 
+const JswSymPtr *jswGetConstructor(JsVar *parent) {
+  const JswSymList *l = jswGetSymbolListForObject(parent);
+  if (!l || !READ_FLASH_UINT8(&l->symbolCount)) return 0;
+  const JswSymPtr *sym = &l->symbols[0];
+  // The constructor has an empty name, so is always first if it exists
+  return READ_FLASH_UINT8(&l->symbolChars[JSWSYMPTR_OFFSET(sym)]) ? 0 : sym;
+}
 
-codeOut('JsVar *jswFindBuiltInFunction(JsVar *parent, const char *name) {')
-codeOut('  JsVar *v;')
-codeOut('  if (parent && !jsvIsRoot(parent)) {')
-
-codeOut('    // ------------------------------------------ INSTANCE + STATIC METHODS')
-nativeCheck = "jsvIsNativeFunction(parent) && "
-codeOut('    if (jsvIsNativeFunction(parent)) {')
-codeOut('      const JswSymList *l = jswGetSymbolListForObject(parent);')
-codeOut('      if (l) {');
-codeOut('        v = jswBinarySearch(l, parent, name);')
-codeOut('        if (v) return v;');
-codeOut('      }')
-codeOut('    }')
-for className in builtins:
-  if className!="parent" and  className!="!parent" and not "constructorPtr" in className and not className.startswith(nativeCheck):
-    codeOut('    if ('+className+') {')
-    codeOutBuiltins("      v = ", builtins[className])
-    codeOut('      if (v) return v;');
-    codeOut("    }")
-codeOut('    // ------------------------------------------ INSTANCE METHODS WE MUST CHECK CONSTRUCTOR FOR')
-codeOut('    JsVar *proto = jsvIsObject(parent)?jsvSkipNameAndUnLock(jsvFindChildFromString(parent, JSPARSE_INHERITS_VAR)):0;')
-codeOut('    JsVar *constructor = jsvIsObject(proto)?jsvSkipNameAndUnLock(jsvFindChildFromString(proto, JSPARSE_CONSTRUCTOR_VAR)):0;')
-codeOut('    jsvUnLock(proto);')
-codeOut('    if (constructor && jsvIsNativeFunction(constructor)) {')
-codeOut('      const JswSymList *l = jswGetSymbolListForConstructorProto(constructor);')
-codeOut('      jsvUnLock(constructor);')
-codeOut('      if (l) {');
-codeOut('        v = jswBinarySearch(l, parent, name);')
-codeOut('        if (v) return v;');
-codeOut('      }')
-codeOut('    } else {')
-codeOut('      jsvUnLock(constructor);')
-codeOut('    }')
-codeOut('    // ------------------------------------------ METHODS ON OBJECT')
-if "parent" in builtins:
-  codeOutBuiltins("    v = ", builtins["parent"])
-  codeOut('    if (v) return v;');
-codeOut('  } else { /* if (!parent) */')
-codeOut('    // ------------------------------------------ FUNCTIONS')
-codeOut('    #ifndef ESPR_EMBED')
-codeOut('    // Handle pin names - eg D5 (this is hardcoded in build_jsfunctions.py). LED/etc are in jswSymbols_global')
-codeOut('    Pin pin = jshGetPinFromString(name);')
-codeOut('    if (pin != PIN_UNDEFINED) ')
-codeOut('      return jsvNewFromPin(pin);')
-codeOut('    #endif')
-if "!parent" in builtins:
-  codeOutBuiltins("    return ", builtins["!parent"])
-codeOut('  }');
-
-codeOut('  return 0;')
-codeOut('}')
-
-codeOut('')
-codeOut('')
-
-codeOut('const JswSymList *jswGetSymbolListForObject(JsVar *parent) {')
-nativeTestStr = "jsvIsNativeFunction(parent) && ";
-codeOut("  if (jsvIsNativeFunction(parent)) {");
-for className in builtins:
-  builtin = builtins[className]
-  if not className in ["parent","!parent"] and not builtin["isProto"] and className.startswith(nativeTestStr):
-    codeOut("    if ("+className[len(nativeTestStr):]+") return &jswSymbolTables["+builtin["indexName"]+"];");
-codeOut("  }");
-for className in builtins:
-  builtin = builtins[className]
-  if not className in ["parent","!parent"] and not builtin["isProto"] and not className.startswith(nativeTestStr):
-    codeOut("  if ("+className+") return &jswSymbolTables["+builtin["indexName"]+"];");
-codeOut("  if (parent==execInfo.root) return &jswSymbolTables[jswSymbolIndex_global];");
-codeOut("  return 0;")
-codeOut('}')
-
-codeOut('')
-codeOut('')
-
-codeOut('const JswSymList *jswGetSymbolListForObjectProto(JsVar *parent) {')
-codeOut('  if (jsvIsNativeFunction(parent)) {')
-for className in builtins:
-  builtin = builtins[className]
-  if builtin["isProto"] and not "constructorPtr" in className and not className in ["parent","!parent"] :
-    check = className
-    for jsondata in jsondatas:
-      if jsondata["type"]=="constructor" and jsondata["name"]==builtin["className"]:
-        check = "(void*)parent->varData.native.ptr==(void*)"+jsondata["generate"]
-
-    codeOut("    if ("+check+") return &jswSymbolTables["+builtin["indexName"]+"];");
-codeOut('  }')
-codeOut('  JsVar *constructor = jsvIsObject(parent)?jsvSkipNameAndUnLock(jsvFindChildFromString(parent, JSPARSE_CONSTRUCTOR_VAR)):0;')
-codeOut('  if (constructor && jsvIsNativeFunction(constructor)) {')
-codeOut('    const JswSymList *l = jswGetSymbolListForConstructorProto(constructor);')
-codeOut('    jsvUnLock(constructor);')
-codeOut('    if (l) return l;')
-codeOut('  }')
-nativeCheck = "jsvIsNativeFunction(parent) && "
-for className in builtins:
-  if className!="parent" and  className!="!parent" and not "constructorPtr" in className and not className.startswith(nativeCheck):
-    codeOut('  if ('+className+") return &jswSymbolTables["+builtins[className]["indexName"]+"];");
-codeOut("  return &jswSymbolTables["+builtins["parent"]["indexName"]+"];")
-codeOut('}')
-
-codeOut('')
-codeOut('')
+JsVar *jswFindBuiltIn(JsVar *parentInstance, JsVar *parent, const char *name) {
+#ifndef ESPR_EMBED
+  if (jsvIsRoot(parent)) {
+    // Handle pin names - eg D5 (this is hardcoded in build_jsfunctions.py). LED/etc are in jswSymbols_global
+    Pin pin = jshGetPinFromString(name);
+    if (pin != PIN_UNDEFINED)
+      return jsvNewFromPin(pin);
+  }
+#endif
+  const JswSymList *l = jswGetSymbolListForObject(parent);
+  if (!l) return 0;
+  JsVar *v = jswBinarySearch(l, parentInstance, name);
+  /* Built-in objects (eg `String` in global, or `prototype` in `String`) are created on demand. Add them
+  to their parent so they keep their identity (and anything that is added to them) */
+  if (jsvIsNativeObject(v) && !jsvGetRefs(v)) {
+    JsVar *n = jsvAddNamedChild(parent, v, name);
+    jsvUnLock(v);
+    return n;
+  }
+  return v;
+}
+""")
 
 if builtinObjectNamesSeparate:
   codeOut('static const char jswBuiltInObjectNames[] = "'+builtinObjectNamesSeparate+'";')
@@ -714,9 +629,9 @@ codeOut('')
 codeOut('')
 
 
-codeOut('void *jswGetBuiltInLibrary(const char *name) {')
+codeOut('JsVar *jswGetBuiltInLibrary(const char *name) {')
 for lib in libraries:
-  codeOut('  if (strcmp(name, "'+lib+'")==0) return (void*)gen_jswrap_'+lib+'_'+lib+';');
+  codeOut('  if (strcmp(name, "'+lib+'")==0) return jswCreateFromSymbolTable('+str(symbolTables[lib]["index"])+');');
 codeOut('  return 0;')
 codeOut('}')
 
@@ -759,28 +674,6 @@ codeOut('}')
 codeOut('')
 codeOut('')
 
-
-codeOut("/** Given the name of a Basic Object, eg, Uint8Array, String, etc. Return the prototype object's name - or 0. */")
-codeOut('const char *jswGetBasicObjectPrototypeName(const char *objectName) {')
-prototypes = [] # (className, prototypeName)
-for jsondata in jsondatas:
-  if "type" in jsondata and jsondata["type"]=="class":
-    if "prototype" in jsondata:
-      prototypes.append((jsondata["class"], jsondata["prototype"]))
-tablePrototypes = [(c,p) for c,p in prototypes if c in builtinObjectNameOffsets and p in builtinObjectNameOffsets]
-if tablePrototypes:
-  codeOut('  static const '+builtinObjectNameOffsetType+' protos[] = { '+", ".join(
-          str(builtinObjectNameOffsets[c])+","+str(builtinObjectNameOffsets[p]) for c,p in tablePrototypes)+' };')
-  codeOut('  for (unsigned int i=0;i<sizeof(protos)/sizeof(protos[0]);i+=2)')
-  codeOut('    if (!strcmp(objectName, &'+builtinObjectNamesVar+'[protos[i]])) return &'+builtinObjectNamesVar+'[protos[i+1]];')
-for c,p in prototypes:
-  if (c,p) not in tablePrototypes:
-    codeOut("  if (!strcmp(objectName, \""+c+"\")) return "+builtinObjectNameRef(p)+";")
-codeOut('  return strcmp(objectName,"Object") ? '+builtinObjectNameRef("Object")+' : 0;')
-codeOut('}')
-
-codeOut('')
-codeOut('')
 
 codeOut("/** Tasks to run on Idle. Returns true if either one of the tasks returned true (eg. they're doing something and want to avoid sleeping) */")
 codeOut('bool jswIdle() {')

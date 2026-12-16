@@ -83,12 +83,8 @@ JsVar *jswrap_require(JsVar *moduleName) {
     return moduleExport;
   }
 
-  // Now check if it is built-in (as an actual native function)
-  void *builtInLib = jswGetBuiltInLibrary(moduleNameBuf);
-  if (builtInLib) {
-    // create a 'fake' module that Espruino can use to map its built-in functions against
-    moduleExport = jsvNewNativeFunction(builtInLib, 0);
-  }
+  // Now check if it is built-in (as a native object)
+  moduleExport = jswGetBuiltInLibrary(moduleNameBuf);
 
 #ifndef ESPR_EMBED
 #ifndef SAVE_ON_FLASH

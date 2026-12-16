@@ -153,7 +153,7 @@ NO_INLINE JsVar *_jsxConstructorStart(JsVar *funcName) {
   if (!thisObj) return 0; // out of memory
   // Make sure the function has a 'prototype' var
   JsVar *func = jsvSkipName(funcName);
-  JsVar *prototypeName = jsvFindOrAddChildFromString(func, JSPARSE_PROTOTYPE_VAR);
+  JsVar *prototypeName = jspGetNamedField(func, JSPARSE_PROTOTYPE_VAR, true);
   jspEnsureIsPrototype(func, prototypeName); // make sure it's an object
   jsvAddNamedChildAndUnLock(thisObj, jsvSkipNameAndUnLock(prototypeName), JSPARSE_INHERITS_VAR);
   jsvUnLock(func);
@@ -265,7 +265,7 @@ JsVar *jsjFactorIDAndUnLock(JsVar *name, LEX_TYPES creationOp) {
   if (creationOp==LEX_ID) {
     char tokenName[JSLEX_MAX_TOKEN_LENGTH];
     jsvGetString(name, tokenName, sizeof(tokenName));
-    builtin = jswFindBuiltInFunction(0, tokenName);
+    builtin = jsvSkipNameAndUnLock(jswFindBuiltIn(execInfo.root, execInfo.root, tokenName));
   }
   if (jit->phase == JSJP_SCAN && jsvIsUndefined(varIndexVal)) {
     // We don't have it yet - create a var list entry
@@ -533,7 +533,7 @@ bool jsjFactorMember(JsVar *builtin) {
       if (jslIsIDOrReservedWord()) {
         if (jit->phase == JSJP_EMIT) {
           if (builtin) { // FIXME: what about simple functions like 'getTime'? perhaps we need this check in a function we call in other places?
-            JsVar *fn = jswFindBuiltInFunction(builtin, jslGetTokenValueAsString());
+            JsVar *fn = jswFindBuiltIn(builtin, builtin, jslGetTokenValueAsString());
             DEBUG_JIT("; Native member function .%s\n", jslGetTokenValueAsString());
             if (jsvIsNativeFunction(fn)) {
               jslGetNextToken(); // skip over current token (we checked above that it was an ID or reserved word)

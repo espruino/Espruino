@@ -34,11 +34,13 @@ JsVar *jspGetConstructor(JsVar *object);
 /// Check that we have enough stack to recurse. Return true if all ok, error if not.
 bool jspCheckStackPosition();
 
-/// Create a new built-in object that jswrapper can use to check for built-in functions
-JsVar *jspNewBuiltin(const char *name);
+/// Get the prototype of a built-in class (eg "String"), creating it if needed
+JsVar *jspFindPrototypeFor(const char *className);
 
-/// Create a new Class of the given instance and return its prototype (as a name 'prototype')
-NO_INLINE JsVar *jspNewPrototype(const char *instanceOf, bool returnObject);
+/** Get the prototype of any variable (what `__proto__` would return), or 0. This is either
+ * the object's `__proto__`, a `__proto__` from its built-in symbol table, or the prototype of the
+ * built-in class for basic types (eg. `String.prototype` for a String) */
+JsVar *jspGetProtoOf(JsVar *object);
 void jspEnsureIsPrototype(JsVar *instanceOf, JsVar *prototypeName);
 
 /** Create a new object of the given instance and add it to root with name 'name'.
@@ -80,12 +82,6 @@ JsVar *jspExecuteFunction(JsVar *func, JsVar *thisArg, int argCount, JsVar **arg
 
 /// Evaluate a JavaScript module and return its exports
 JsVar *jspEvaluateModule(JsVar *moduleContents);
-
-/** Get the owner of the current prototype. We assume that it's
- * the first item in the array, because that's what we will
- * have added when we created it. It's safe to call this on
- * non-prototypes and non-objects.  */
-JsVar *jspGetPrototypeOwner(JsVar *proto);
 
 /** When parsing, this enum defines whether
  we are executing or not */

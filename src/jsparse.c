@@ -130,66 +130,39 @@ JsVar *jspeiGetTopScope() {
   return jsvLockAgain(execInfo.root);
 }
 
+/// Maximum length of prototype chain we'll search (so we don't get stuck if there's a loop)
+#define JSPARSE_MAX_PROTO_DEPTH 32
+
+/// Get the prototype of a built-in class (eg "String"), creating it if needed
 JsVar *jspFindPrototypeFor(const char *className) {
-  JsVar *obj = jsvObjectGetChildIfExists(execInfo.root, className);
-  if (!obj) return 0;
-  JsVar *proto = jsvObjectGetChildIfExists(obj, JSPARSE_PROTOTYPE_VAR);
+  JsVar *obj = jspGetNamedField(execInfo.root, className, false);
+  JsVar *proto = jspGetNamedField(obj, JSPARSE_PROTOTYPE_VAR, false);
   jsvUnLock(obj);
   return proto;
 }
 
-/** Here we assume that we have already looked in the parent itself -
- * and are now going down looking at the stuff it inherited */
-JsVar *jspeiFindChildFromStringInParents(JsVar *parent, const char *name) {
-  if (jsvIsObject(parent)) {
-    // If an object, look for an 'inherits' var
-    JsVar *inheritsFrom = jsvObjectGetChildIfExists(parent, JSPARSE_INHERITS_VAR);
-
-    // if there's no inheritsFrom, just default to 'Object.prototype'
-    if (!inheritsFrom)
-      inheritsFrom = jspFindPrototypeFor("Object");
-
-    if (inheritsFrom && inheritsFrom!=parent) {
-      // we have what it inherits from (this is ACTUALLY the prototype var)
-      // https://developer.mozilla.org/en-US/docs/JavaScript/Reference/Global_Objects/Object/proto
-      JsVar *child = jsvFindChildFromString(inheritsFrom, name);
-      if (!child)
-        child = jspeiFindChildFromStringInParents(inheritsFrom, name);
-      jsvUnLock(inheritsFrom);
-      if (child) return child;
-    } else
-      jsvUnLock(inheritsFrom);
-  } else { // Not actually an object - but might be an array/string/etc
-    const char *objectName = jswGetBasicObjectName(parent);
-    while (objectName) {
-      JsVar *objName = jsvFindChildFromString(execInfo.root, objectName);
-      if (!objName) {
-        objName = jspNewPrototype(objectName, true/*object*/);
+/** Get the prototype of any variable (what `__proto__` would return), or 0. This is either
+ * the object's `__proto__`, a `__proto__` from its built-in symbol table, or the prototype of the
+ * built-in class for basic types (eg. `String.prototype` for a String) */
+NO_INLINE JsVar *jspGetProtoOf(JsVar *object) {
+  JsVar *proto = 0;
+  if (jsvHasChildren(object))
+    proto = jsvObjectGetChildIfExists(object, JSPARSE_INHERITS_VAR);
+  if (!proto && jsvIsNativeObject(object))
+    proto = jsvSkipNameAndUnLock(jswFindBuiltIn(object, object, JSPARSE_INHERITS_VAR));
+  if (!proto) {
+    const char *objName = jswGetBasicObjectName(object);
+    if (jsvIsNativeObject(object) && jswGetConstructor(object))
+      objName = "Function";
+    if (objName) {
+      proto = jspFindPrototypeFor(objName);
+      if (proto == object) { // Object.prototype has no prototype
+        jsvUnLock(proto);
+        proto = 0;
       }
-      if (objName) {
-        JsVar *result = 0;
-        JsVar *obj = jsvSkipNameAndUnLock(objName);
-        // could be something the user has made - eg. 'Array=1'
-        if (jsvHasChildren(obj)) {
-          // We have found an object with this name - search for the prototype var
-          JsVar *proto = jspGetNamedField(obj, JSPARSE_PROTOTYPE_VAR, false);
-          if (proto) {
-            result = jsvFindChildFromString(proto, name);
-            jsvUnLock(proto);
-          }
-        }
-        jsvUnLock(obj);
-        if (result) return result;
-      }
-      /* We haven't found anything in the actual object, we should check the 'Object' itself
-        eg, we tried 'String', so now we should try 'Object'. Built-in types don't have room for
-        a prototype field, so we hard-code it */
-      objectName = jswGetBasicObjectPrototypeName(objectName);
     }
   }
-
-  // no luck!
-  return 0;
+  return proto;
 }
 
 JsVar *jspeiGetScopesAsVar() {
@@ -511,6 +484,16 @@ NO_INLINE JsVar *jspeFunctionCall(JsVar *function, JsVar *functionName, JsVar *t
   if (JSP_SHOULD_EXECUTE && function) {
     JsVar *returnVar = 0;
 
+    if (jsvIsNativeObject(function)) {
+      // A built-in object like `String` - call its constructor
+      const JswSymPtr *sym = jswGetConstructor(function);
+      if (sym) {
+        JsVar *constructor = jsvNewNativeFunction(JSWSYMPTR_FUNCTION_PTR(sym), READ_FLASH_UINT16(&sym->functionSpec));
+        returnVar = jspeFunctionCall(constructor, functionName, thisArg, isParsing, argCount, argPtr);
+        jsvUnLock(constructor);
+        return returnVar;
+      }
+    }
     if (!jsvIsFunction(function)) {
       jsExceptionExpecting(JSET_ERROR, "function", function);
       return 0;
@@ -902,24 +885,8 @@ HOT_FUNCTION JsVar *jspGetNamedVariable(const char *tokenName) {
   JsVar *a = JSP_SHOULD_EXECUTE ? jspeiFindInScopes(tokenName) : 0;
   if (JSP_SHOULD_EXECUTE && !a) {
     // We haven't found the variable, so check and see if it's one of our builtins...
-    a = jswFindBuiltInFunction(0, tokenName);
-    if (a) {
-      /* FIXME: Ideally we shouldn't have to add built-in objects to the global namespace here.
-      The issue is that we only add to the symbol table on write usually (to avoid wasting RAM)
-      but we do this using jsvCreateNewChild to reference the parent, but we only do it one level down.
-      So String.foo=5 works, but String.prototype.foo=5 won't add String to the global namespace
-      because jsvReplaceWithOrAddToRoot doesn't have any reference to `String`.
-      If we fix that we won't need to call jswIsBuiltInObject so we can avoid having to do a string search twice,
-      but it's not easy since by the time we get to the second '.' in jspeFactorMember we've forgotten the name
-      of the first object.
-      If we merge the real_prototype_chain branch we shouldn't need this either, which is probably the best option. */
-      if (jswIsBuiltInObject(tokenName)) {
-        // OPT: Could we instead have jswIsBuiltInObjectWithoutConstructor?
-        JsVar *name = jsvAddNamedChild(execInfo.root, a, tokenName);
-        jsvUnLock(a);
-        a = name;
-      }
-    } else {
+    a = jswFindBuiltIn(execInfo.root, execInfo.root, tokenName);
+    if (!a) {
       /* Variable doesn't exist! JavaScript says we should create it
         * (we won't add it here. This is done in the assignment operator)*/
       a = jsvNewNameFromString(tokenName);
@@ -928,15 +895,40 @@ HOT_FUNCTION JsVar *jspGetNamedVariable(const char *tokenName) {
   return a;
 }
 
-/// Used by jspGetNamedField / jspGetVarNamedField
+/// Used by jspGetNamedField / jspGetVarNamedField - we've already checked the children of 'object'
 static NO_INLINE JsVar *jspGetNamedFieldInParents(JsVar *object, const char* name, bool returnName) {
-  // Now look in prototypes
-  JsVar * child = jspeiFindChildFromStringInParents(object, name);
-
-  /* Check for builtins via separate function
-   * This way we save on RAM for built-ins because everything comes out of program code */
-  if (!child) {
-    child = jswFindBuiltInFunction(object, name);
+  // Check built-in members of the object itself (if it's a built-in object)
+  JsVar *child = jswFindBuiltIn(object, object, name);
+  if (child) {
+    // If it was added to the object (a built-in object) it's already got the right name
+    if (jsvIsName(child) && strcmp(name, JSPARSE_PROTOTYPE_VAR)==0)
+      jspEnsureIsPrototype(object, child); // add 'constructor' to a newly created built-in prototype
+    if (!returnName || jsvIsName(child)) return returnName ? child : jsvSkipNameAndUnLock(child);
+  } else if (strcmp(name, JSPARSE_PROTOTYPE_VAR)==0) {
+    // If not found and is the prototype of a function, create it
+    if (jsvIsFunction(object) || jsvIsNativeObject(object)) {
+      JsVar *proto = jsvNewObject(); // prototype is supposed to be an object
+      child = jsvAddNamedChild(object, proto, JSPARSE_PROTOTYPE_VAR);
+      jspEnsureIsPrototype(object, child);
+      jsvUnLock(proto);
+    }
+    return child;
+  } else if (strcmp(name, JSPARSE_INHERITS_VAR)==0) {
+    child = jspGetProtoOf(object);
+  } else {
+    // Now look in the prototype chain
+    JsVar *proto = jspGetProtoOf(object);
+    int depth = 0;
+    while (proto && !child) {
+      if (jsvHasChildren(proto))
+        child = jsvFindChildFromString(proto, name);
+      // Check built-ins of the prototype, using 'object' as 'this'
+      if (!child) child = jswFindBuiltIn(object, proto, name);
+      JsVar *next = (child || ++depth>JSPARSE_MAX_PROTO_DEPTH) ? 0 : jspGetProtoOf(proto);
+      jsvUnLock(proto);
+      proto = next;
+    }
+    jsvUnLock(proto);
   }
 
   /* We didn't get here if we found a child in the object itself, so
@@ -949,7 +941,7 @@ static NO_INLINE JsVar *jspGetNamedFieldInParents(JsVar *object, const char* nam
    * member from..
    */
   if (child && returnName) {
-    // Get rid of existing name
+    // Get rid of existing name (don't use jsvSkipName as that would run getters)
     if (jsvIsName(child)) {
       JsVar *t = jsvGetValueOfName(child);
       jsvUnLock(child);
@@ -963,30 +955,6 @@ static NO_INLINE JsVar *jspGetNamedFieldInParents(JsVar *object, const char* nam
     if (child && jsvIsArray(object) && !strcmp(name,"length"))
       child->flags |= JSV_CONSTANT;
   }
-
-  // If not found and is the prototype, create it
-  if (!child) {
-    if (jsvIsFunction(object) && strcmp(name, JSPARSE_PROTOTYPE_VAR)==0) {
-      // prototype is supposed to be an object
-      JsVar *proto = jsvNewObject();
-      // make sure it has a 'constructor' variable that points to the object it was part of
-      jsvObjectSetChild(proto, JSPARSE_CONSTRUCTOR_VAR, object);
-      child = jsvAddNamedChild(object, proto, JSPARSE_PROTOTYPE_VAR);
-      jspEnsureIsPrototype(object, child);
-      jsvUnLock(proto);
-    } else if (strcmp(name, JSPARSE_INHERITS_VAR)==0) {
-      const char *objName = jswGetBasicObjectName(object);
-      if (objName) {
-        JsVar *p = jsvSkipNameAndUnLock(jspNewPrototype(objName, false/*prototype*/));
-        // jspNewPrototype returns a 'prototype' name that's already a child of eg. an array
-        // Create a new 'name' called __proto__ that links to it
-        JsVar *i = jsvNewNameFromString(JSPARSE_INHERITS_VAR);
-        if (p) child = jsvCreateNewChild(object, i, p);
-        jsvUnLock2(p, i);
-      }
-    }
-  }
-
   return child;
 }
 
@@ -1004,18 +972,8 @@ JsVar *jspGetNamedField(JsVar *object, const char* name, bool returnName) {
   if (jsvHasChildren(object))
     child = jsvFindChildFromString(object, name);
 
-  if (!child) {
-    bool isPrototypeVar = strcmp(name, JSPARSE_PROTOTYPE_VAR)==0;
-    if (!isPrototypeVar) // only look in parents if it's not the prototype variable
-      child = jspGetNamedFieldInParents(object, name, returnName);
-
-    // If not found and is the prototype, create it
-    if (!child && jsvIsFunction(object) && isPrototypeVar) {
-      JsVar *value = jsvNewObject(); // prototype is supposed to be an object
-      child = jsvAddNamedChild(object, value, JSPARSE_PROTOTYPE_VAR);
-      jsvUnLock(value);
-    }
-  }
+  if (!child)
+    child = jspGetNamedFieldInParents(object, name, returnName);
 
   if (returnName) return child;
   else return jsvSkipNameAndUnLock(child);
@@ -1047,13 +1005,6 @@ JsVar *jspGetVarNamedField(JsVar *object, JsVar *nameVar, bool returnName) {
       jsvGetString(nameVar, name, JSLEX_MAX_TOKEN_LENGTH);
       // try and find it in parents
       child = jspGetNamedFieldInParents(object, name, returnName);
-
-      // If not found and is the prototype, create it
-      if (!child && jsvIsFunction(object) && jsvIsStringEqual(nameVar, JSPARSE_PROTOTYPE_VAR)) {
-        JsVar *value = jsvNewObject(); // prototype is supposed to be an object
-        child = jsvAddNamedChild(object, value, JSPARSE_PROTOTYPE_VAR);
-        jsvUnLock(value);
-      }
     }
   }
 
@@ -1148,7 +1099,7 @@ HOT_FUNCTION JsVar *jspeFactorMember(JsVar *a, JsVar **parentResult) {
 
 NO_INLINE JsVar *jspeConstruct(JsVar *func, JsVar *funcName, bool hasArgs) {
   assert(JSP_SHOULD_EXECUTE);
-  if (!jsvIsFunction(func)) {
+  if (!jsvIsFunction(func) && !(jsvIsNativeObject(func) && jswGetConstructor(func))) {
     jsExceptionHere(JSET_ERROR, "Constructor should be a function, but is %t", func);
     return 0;
   }
@@ -1156,7 +1107,7 @@ NO_INLINE JsVar *jspeConstruct(JsVar *func, JsVar *funcName, bool hasArgs) {
   JsVar *thisObj = jsvNewObject();
   if (!thisObj) return 0; // out of memory
   // Make sure the function has a 'prototype' var
-  JsVar *prototypeName = jsvFindOrAddChildFromString(func, JSPARSE_PROTOTYPE_VAR);
+  JsVar *prototypeName = jspGetNamedField(func, JSPARSE_PROTOTYPE_VAR, true);
   jspEnsureIsPrototype(func, prototypeName); // make sure it's an object
   jsvAddNamedChildAndUnLock(thisObj, jsvSkipNameAndUnLock(prototypeName), JSPARSE_INHERITS_VAR);
 
@@ -1707,8 +1658,8 @@ NO_INLINE JsVar *jspeClassDefinition(bool parseNamedClass) {
     }
     JSP_MATCH_WITH_CLEANUP_AND_RETURN(LEX_ID,jsvUnLock4(extendsFrom,classFunction,classStaticFields,classPrototype),0);
     if (classPrototype) {
-      if (jsvIsFunction(extendsFrom)) {
-        JsVar *extendsFromProto = jsvObjectGetChildIfExists(extendsFrom, JSPARSE_PROTOTYPE_VAR);
+      if (jsvIsFunction(extendsFrom) || jsvIsNativeObject(extendsFrom)) {
+        JsVar *extendsFromProto = jspGetNamedField(extendsFrom, JSPARSE_PROTOTYPE_VAR, false);
         if (extendsFromProto) {
           jsvObjectSetChild(classPrototype, JSPARSE_INHERITS_VAR, extendsFromProto);
           // link in default constructor if ours isn't supplied
@@ -2067,13 +2018,12 @@ static NO_INLINE JsVar *jspeBinaryIn(JsVar *a, JsVar *b) {
     JsVar *varFound = jspGetVarNamedField( bv, ai, true);
     a = jsvNewFromBool(varFound!=0);
     jsvUnLock2(ai, varFound);
-  } else { // else maybe it's a fake object...
-    const JswSymList *syms = jswGetSymbolListForObjectProto(bv);
-    if (syms) {
+  } else { // else maybe it's a built-in type like String
+    if (jswGetBasicObjectName(bv)) {
       JsVar *varFound = 0;
       char nameBuf[JSLEX_MAX_TOKEN_LENGTH];
       if (jsvGetString(a, nameBuf, sizeof(nameBuf)) < sizeof(nameBuf))
-        varFound = jswBinarySearch(syms, bv, nameBuf);
+        varFound = jspGetNamedField(bv, nameBuf, false);
       bool found = varFound!=0;
       jsvUnLock(varFound);
       if (!found && jsvIsArrayBuffer(bv)) {
@@ -2097,32 +2047,19 @@ static NO_INLINE JsVar *jspeBinaryIn(JsVar *a, JsVar *b) {
 static NO_INLINE JsVar *jspeBinaryInstanceOf(JsVar *a, JsVar *b) {
   bool inst = false;
   JsVar *bv = jsvSkipName(b);
-  if (!jsvIsFunction(bv)) {
+  if (!jsvIsFunction(bv) && !jsvIsNativeObject(bv)) {
     jsExceptionExpecting(JSET_ERROR, "function on RHS", bv);
   } else {
-    if (jsvIsObject(a) || jsvIsFunction(a)) {
-      JsVar *bproto = jspGetNamedField(bv, JSPARSE_PROTOTYPE_VAR, false);
-      JsVar *proto = jsvObjectGetChildIfExists(a, JSPARSE_INHERITS_VAR);
-      while (jsvHasChildren(proto)) { // proto could have been set to anything (null/number/etc) #2363
-        if (proto == bproto) inst=true;
-        // search prototype chain
-        JsVar *childProto = jsvObjectGetChildIfExists(proto, JSPARSE_INHERITS_VAR);
-        jsvUnLock(proto);
-        proto = childProto;
-      }
-      if (jspIsConstructor(bv, "Object")) inst = true;
-      jsvUnLock2(bproto, proto);
+    JsVar *bproto = jspGetNamedField(bv, JSPARSE_PROTOTYPE_VAR, false);
+    JsVar *proto = jspGetProtoOf(a);
+    int depth = 0;
+    while (proto && !inst) { // search prototype chain
+      inst = proto == bproto;
+      JsVar *next = (++depth>JSPARSE_MAX_PROTO_DEPTH) ? 0 : jspGetProtoOf(proto);
+      jsvUnLock(proto);
+      proto = next;
     }
-    if (!inst) {
-      const char *name = jswGetBasicObjectName(a);
-      if (name) {
-        inst = jspIsConstructor(bv, name);
-      }
-      // Hack for built-ins that should also be instances of Object
-      if (!inst && (jsvIsArray(a) || jsvIsArrayBuffer(a)) &&
-          jspIsConstructor(bv, "Object"))
-        inst = true;
-    }
+    jsvUnLock2(bproto, proto);
   }
   jsvUnLock3(a, bv, b);
   return jsvNewFromBool(inst);
@@ -2695,22 +2632,6 @@ NO_INLINE JsVar *jspeStatementDoOrWhile(bool isWhile) {
   return 0;
 }
 
-NO_INLINE JsVar *jspGetBuiltinPrototype(JsVar *obj) {
-  if (jsvIsArray(obj)) {
-    JsVar *v = jspFindPrototypeFor("Array");
-    if (v) return v;
-  }
-  if (jsvIsObject(obj) || jsvIsArray(obj)) {
-    JsVar *v = jspFindPrototypeFor("Object");
-    if (v==obj) { // don't return ourselves
-      jsvUnLock(v);
-      v = 0;
-    }
-    return v;
-  }
-  return 0;
-}
-
 #ifndef SAVE_ON_FLASH_EXTREME
 /** `for (a in b)` or `for (a of b)`, called with lex->tk==LEX_R_IN/LEX_R_OF.
  * This is a separate function to jspeStatementFor so the normal FOR loop
@@ -2746,8 +2667,8 @@ static NO_INLINE void jspeStatementForIn(JsVar *forStatement, bool wasInLoop, bo
     if (jsvIsIterable(array)) {
       JsvIsInternalChecker checkerFunction = jsvGetInternalFunctionCheckerFor(array);
       JsVar *foundPrototype = 0;
-      if (!isForOf) // for..in
-        foundPrototype = jspGetBuiltinPrototype(array);
+      if (!isForOf && !jsvIsString(array)) // for..in
+        foundPrototype = jspGetProtoOf(array);
 
       JsvIterator it;
       jsvIteratorNew(&it, array, isForOf ?
@@ -2757,13 +2678,8 @@ static NO_INLINE void jspeStatementForIn(JsVar *forStatement, bool wasInLoop, bo
       while (JSP_SHOULD_EXECUTE && jsvIteratorHasElement(&it) && !hasHadBreak) {
         JsVar *loopIndexVar = jsvIteratorGetKey(&it);
         bool ignore = false;
-        if (checkerFunction && checkerFunction(loopIndexVar)) {
+        if (checkerFunction && checkerFunction(loopIndexVar))
           ignore = true;
-          if (!isForOf &&
-              jsvIsString(loopIndexVar) &&
-              jsvIsStringEqual(loopIndexVar, JSPARSE_INHERITS_VAR))
-            foundPrototype = jsvSkipName(loopIndexVar);
-        }
         if (!ignore) {
           JsVar *iteratorValue;
           if (isForOf) { // for (... of ...)
@@ -2797,7 +2713,7 @@ static NO_INLINE void jspeStatementForIn(JsVar *forStatement, bool wasInLoop, bo
           JsVar *iterable = foundPrototype;
           jsvIteratorNew(&it, iterable, JSIF_DEFINED_ARRAY_ElEMENTS);
           checkerFunction = jsvGetInternalFunctionCheckerFor(iterable);
-          foundPrototype = jspGetBuiltinPrototype(iterable);
+          foundPrototype = jspGetProtoOf(iterable);
           jsvUnLock(iterable);
         }
       }
@@ -3187,47 +3103,15 @@ WARM_FUNCTION NO_INLINE JsVar *jspeStatement() {
 }
 
 // -----------------------------------------------------------------------------
-/// Create a new built-in object that jswrapper can use to check for built-in functions
-JsVar *jspNewBuiltin(const char *instanceOf) {
-  JsVar *objFunc = jswFindBuiltInFunction(0, instanceOf);
-  if (!objFunc) return 0; // out of memory
-  return objFunc;
-}
-
-/// Create a new Class of the given instance and return its prototype (as a name 'prototype')
-NO_INLINE JsVar *jspNewPrototype(const char *instanceOf, bool returnObject) {
-  JsVar *objFuncName = jsvFindOrAddChildFromString(execInfo.root, instanceOf);
-  if (!objFuncName) // out of memory
-    return 0;
-
-  JsVar *objFunc = jsvSkipName(objFuncName);
-  if (!objFunc) {
-    objFunc = jspNewBuiltin(instanceOf);
-    if (!objFunc) { // out of memory
-      jsvUnLock(objFuncName);
-      return 0;
-    }
-
-    // set up name
-    jsvSetValueOfName(objFuncName, objFunc);
-  }
-
-  JsVar *prototypeName = jsvFindOrAddChildFromString(objFunc, JSPARSE_PROTOTYPE_VAR);
-  jspEnsureIsPrototype(objFunc, prototypeName); // make sure it's an object
-  jsvUnLock2(returnObject ? prototypeName : objFunc, objFuncName);
-
-  return returnObject ? objFunc : prototypeName;
-}
-
 /** Create a new object of the given instance and add it to root with name 'name'.
  * If name!=0, added to root with name, and the name is returned
  * If name==0, not added to root and Object itself returned */
 NO_INLINE JsVar *jspNewObject(const char *name, const char *instanceOf) {
-  JsVar *prototypeName = jspNewPrototype(instanceOf, false/*prototype*/);
+  JsVar *proto = jspFindPrototypeFor(instanceOf);
 
   JsVar *obj = jsvNewObject();
   if (!obj) { // out of memory
-    jsvUnLock(prototypeName);
+    jsvUnLock(proto);
     return 0;
   }
 #ifndef ESPR_EMBED
@@ -3244,7 +3128,7 @@ NO_INLINE JsVar *jspNewObject(const char *name, const char *instanceOf) {
   }
 #endif
   // add __proto__
-  jsvAddNamedChildAndUnLock(obj, jsvSkipNameAndUnLock(prototypeName), JSPARSE_INHERITS_VAR);
+  jsvAddNamedChildAndUnLock(obj, proto, JSPARSE_INHERITS_VAR);
 
   if (name) {
     JsVar *objName = jsvFindOrAddChildFromString(execInfo.root, name);
@@ -3283,7 +3167,7 @@ JsVar *jspGetConstructor(JsVar *object) {
   JsVar *proto = jspGetPrototype(object);
   if (proto) {
     JsVar *constr = jsvObjectGetChildIfExists(proto, JSPARSE_CONSTRUCTOR_VAR);
-    if (jsvIsFunction(constr)) {
+    if (jsvIsFunction(constr) || jsvIsNativeObject(constr)) {
       jsvUnLock(proto);
       return constr;
     }
@@ -3496,15 +3380,4 @@ JsVar *jspEvaluateModule(JsVar *moduleContents) {
 
   jsvUnLock2(moduleContents, scope);
   return jsvSkipNameAndUnLock(exportsName);
-}
-
-/** Get the owner of the current prototype. We assume that it's
- * the first item in the array, because that's what we will
- * have added when we created it. It's safe to call this on
- * non-prototypes and non-objects.  */
-JsVar *jspGetPrototypeOwner(JsVar *proto) {
-  if (jsvIsObject(proto) || jsvIsArray(proto)) {
-    return jsvSkipNameAndUnLock(jsvObjectGetChildIfExists(proto, JSPARSE_CONSTRUCTOR_VAR));
-  }
-  return 0;
 }

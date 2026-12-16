@@ -447,6 +447,8 @@ void jsfGetJSONWithCallback(JsVar *var, JsVar *varName, JSONFlags flags, const c
       cbprintf(user_callback, user_data, asArray?"]":"])");
       if (isBasicArrayBuffer && !asArray) cbprintf(user_callback, user_data, ".buffer");
     }
+  } else if (jsvIsNativeObject(var) && jswGetConstructor(var)) { // a built-in function like `String`
+    cbprintf(user_callback, user_data, (flags & JSON_IGNORE_FUNCTIONS) ? "undefined" : "function () { [native code] }");
   } else if (jsvIsObject(var)) {
 #ifndef ESPR_EMBED
     IOEventFlags device = (flags & JSON_SHOW_DEVICES) ? jsiGetDeviceFromClass(var) : EV_NONE;
