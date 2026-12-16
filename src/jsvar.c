@@ -152,6 +152,8 @@ bool jsvIsArray(const JsVar *v) { return v && JSV_IS_ARRAY(v->flags&JSV_VARTYPEM
 bool jsvIsArrayBuffer(const JsVar *v) { return v && JSV_IS_ARRAYBUFFER(v->flags&JSV_VARTYPEMASK); }
 bool jsvIsArrayBufferName(const JsVar *v) { return v && (v->flags&(JSV_VARTYPEMASK))==JSV_ARRAYBUFFERNAME; }
 bool jsvIsNativeFunction(const JsVar *v) { return v && (v->flags&(JSV_VARTYPEMASK))==JSV_NATIVE_FUNCTION; }
+bool jsvIsNativeObject(const JsVar *v) { return v && (v->flags&(JSV_VARTYPEMASK|JSV_NATIVE))==(JSV_OBJECT|JSV_NATIVE); }
+bool jsvIsCallable(const JsVar *v) { return jsvIsFunction(v) || (jsvIsNativeObject(v) && jswGetConstructor((JsVar*)v)); }
 bool jsvIsUndefined(const JsVar *v) { return v==0; }
 HOT_FUNCTION bool jsvIsNull(const JsVar *v) { return v && JSV_IS_NULL(v->flags&JSV_VARTYPEMASK); }
 bool jsvIsNullish(const JsVar *v) { return !v || JSV_IS_NULL(v->flags&JSV_VARTYPEMASK); } // jsvIsUndefined(v) || jsvIsNull(v);
@@ -1478,9 +1480,9 @@ const char *jsvGetConstString(const JsVar *v) {
 /// Return the 'type' of the JS variable (eg. JS's typeof operator)
 const char *jsvGetTypeOf(const JsVar *v) {
   if (jsvIsUndefined(v)) return "undefined";
+  if (jsvIsCallable(v)) return "function";
   if (jsvIsNull(v) || jsvIsObject(v) ||
       jsvIsArray(v) || jsvIsArrayBuffer(v)) return "object";
-  if (jsvIsFunction(v)) return "function";
   if (jsvIsString(v)) return "string";
   if (jsvIsBoolean(v)) return "boolean";
   if (jsvIsNumeric(v)) return "number";
@@ -1491,7 +1493,7 @@ const char *jsvGetTypeOf(const JsVar *v) {
 HOT_FUNCTION JsVar *jsvGetValueOf(JsVar *v) {
   if (!jsvIsObject(v)) return jsvLockAgainSafe(v);
   JsVar *valueOf = jspGetNamedField(v, "valueOf", false);
-  if (!jsvIsFunction(valueOf)) {
+  if (!jsvIsCallable(valueOf)) {
     jsvUnLock(valueOf);
     return jsvLockAgain(v);
   }
@@ -1605,7 +1607,7 @@ JsVar *jsvAsString(JsVar *v) {
     str = jsvNewFromStringVarComplete(v);
   } else if (jsvIsString(v)) { // If it is a string - just return a reference
     str = jsvLockAgain(v);
-  } else if (jsvIsObject(v)) { // If it is an object and we can call toString on it
+  } else if (jsvIsObject(v) && !jsvIsCallable(v)) { // If it is an object (not a built-in function like `String`) and we can call toString on it
     JsVar *toStringFn = jspGetNamedField(v, "toString", false);
     if (toStringFn && toStringFn->varData.native.ptr != (void (*)(void))jswrap_object_toString) {
       // Function found and it's not the default one - execute it
@@ -1638,7 +1640,7 @@ JsVar *jsvAsString(JsVar *v) {
       JsVar *filler = jsvNewFromString(",");
       str = jsvArrayJoin(v, filler, true/*ignoreNull*/);
       jsvUnLock(filler);
-    } else if (jsvIsFunction(v)) {
+    } else if (jsvIsCallable(v)) {
       str = jsvNewFromEmptyString();
       if (str) jsfGetJSON(v, str, JSON_NONE);
     } else {
@@ -2389,7 +2391,7 @@ JsVar *jsvExecuteGetter(JsVar *parent, JsVar *getset) {
   assert(jsvIsGetterOrSetter(getset));
   if (!jsvIsGetterOrSetter(getset)) return 0; // wasn't an object?
   JsVar *fn = jsvObjectGetChildIfExists(getset, "get");
-  if (!jsvIsFunction(fn)) {
+  if (!jsvIsCallable(fn)) {
     jsvUnLock(fn);
     return 0;
   }
@@ -2403,7 +2405,7 @@ void jsvExecuteSetter(JsVar *parent, JsVar *getset, JsVar *value) {
   assert(jsvIsGetterOrSetter(getset));
   if (!jsvIsGetterOrSetter(getset)) return; // wasn't an object?
   JsVar *fn = jsvObjectGetChildIfExists(getset, "set");
-  if (!jsvIsFunction(fn)) {
+  if (!jsvIsCallable(fn)) {
     jsvUnLock(fn);
     return;
   }

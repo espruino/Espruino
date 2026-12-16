@@ -772,7 +772,7 @@ JsVar *jswrap_arraybufferview_map(JsVar *parent, JsVar *funcVar, JsVar *thisVar)
     jsExceptionHere(JSET_ERROR, "Can only be called on an ArrayBufferView");
     return 0;
   }
-  if (!jsvIsFunction(funcVar)) {
+  if (!jsvIsCallable(funcVar)) {
     jsExceptionHere(JSET_ERROR, "First argument must be a function");
     return 0;
   }

@@ -2155,7 +2155,7 @@ static NO_INLINE bool jsiExecuteEventCallbackInner(JsVar *thisVar, JsVar *callba
       jsvUnLock(child);
     }
     jsvObjectIteratorFree(&it);
-  } else if (jsvIsFunction(callbackNoNames)) {
+  } else if (jsvIsCallable(callbackNoNames)) {
     jsvUnLock(jspExecuteFunction(callbackNoNames, thisVar, (int)argCount, argPtr));
   } else if (jsvIsString(callbackNoNames)) {
     jsvUnLock(jspEvaluateVar(callbackNoNames, 0, "event"));
@@ -2782,7 +2782,7 @@ void jsiDumpState(vcbprintf_callback user_callback, void *user_data) {
     } else if (child->varData.str[0]==JS_HIDDEN_CHAR ||
         jshFromDeviceString(childName)!=EV_NONE) {
       // skip - don't care about this stuff
-    } else if (!jsvIsNativeFunction(data)) { // just a variable/function!
+    } else if (!jsvIsNativeFunction(data) && !jsvIsNativeObject(data)) { // just a variable/function (not built-in)!
       if (jsvIsFunction(data)) {
         // function-specific output
         cbprintf(user_callback, user_data, "function %v", child);

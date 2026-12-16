@@ -91,7 +91,7 @@ JsVar *jswrap_object_length(JsVar *parent) {
     l = (JsVarInt)jsvGetArrayBufferLength(parent);
   } else if (jsvIsString(parent)) {
     l = (JsVarInt)jsvGetStringLength(parent);
-  } else if (jsvIsFunction(parent)) {
+  } else if (jsvIsCallable(parent)) { // built-in functions like `String` have no parameters, so 0
     JsVar *args = jsvGetFunctionArgumentLength(parent);
     l = jsvGetArrayLength(args);
     jsvUnLock(args);
@@ -223,6 +223,7 @@ static void _jswrap_object_keys_or_property_names_iterator(
   unsigned char symbolCount = READ_FLASH_UINT8(&symbols->symbolCount);
   for (i=0;i<symbolCount;i++) {
     unsigned short strOffset = JSWSYMPTR_OFFSET(&symbols->symbols[i]);
+    if (!READ_FLASH_UINT8(&symbols->symbolChars[strOffset])) continue; // skip constructor (it has an empty name)
 #ifndef USE_FLASH_MEMORY
     JsVar *name = jsvNewFromString(&symbols->symbolChars[strOffset]);
 #else
@@ -275,36 +276,12 @@ void jswrap_object_keys_or_property_names_cb(
      Assume that ALL builtins are non-enumerable. This isn't great but
      seems to work quite well right now! */
   if (flags & JSWOKPF_INCLUDE_NON_ENUMERABLE) {
-    const JswSymList *objSymbols = jswGetSymbolListForObjectProto(0);
-
-    JsVar *protoOwner = jspGetPrototypeOwner(obj);
-    if (protoOwner) {
-      // If protoOwner then this is the prototype (protoOwner is the object)
-      const JswSymList *symbols = jswGetSymbolListForObjectProto(protoOwner);
-      jsvUnLock(protoOwner);
-      _jswrap_object_keys_or_property_names_iterator(symbols, callback, data);
-    } else if (!jsvIsObject(obj) || jsvIsRoot(obj)) {
-      // get symbols, but only if we're not doing it on a basic object
-       const JswSymList *symbols = jswGetSymbolListForObject(obj);
-      _jswrap_object_keys_or_property_names_iterator(symbols, callback, data);
-    }
+    // Built-in objects (and root) have their own symbol table
+    _jswrap_object_keys_or_property_names_iterator(jswGetSymbolListForObject(obj), callback, data);
 
     if (flags & JSWOKPF_INCLUDE_PROTOTYPE) {
-      JsVar *proto = 0;
-      if (jsvIsObject(obj) || jsvIsFunction(obj)) {
-        proto = jsvObjectGetChildIfExists(obj, JSPARSE_INHERITS_VAR);
-      }
-
-      if (jsvIsObject(proto)) {
-        jswrap_object_keys_or_property_names_cb(proto, flags, callback, data);
-      } else {
-        // include Object/String/etc
-        const JswSymList *symbols = jswGetSymbolListForObjectProto(obj);
-        _jswrap_object_keys_or_property_names_iterator(symbols, callback, data);
-        // if the last call wasn't an Object, add the object proto as well
-        if (objSymbols!=symbols)
-          _jswrap_object_keys_or_property_names_iterator(objSymbols, callback, data);
-      }
+      JsVar *proto = jspGetProtoOf(obj);
+      if (proto) jswrap_object_keys_or_property_names_cb(proto, flags, callback, data);
       jsvUnLock(proto);
     }
 
@@ -623,10 +600,8 @@ bool jswrap_object_hasOwnProperty(JsVar *parent, JsVar *name) {
     }
   }
 
-  if (!contains && !jsvIsObject(parent)) {
-    /* search builtin symbol table, but not for Objects, as these
-     * are descended from Objects but do not themselves contain
-     * an Object's properties */
+  if (!contains) {
+    // search builtin symbol table (if this is a built-in object)
     const JswSymList *symbols = jswGetSymbolListForObject(parent);
     if (symbols) {
       char str[32];
@@ -983,7 +958,7 @@ void jswrap_object_on_X(JsVar *parent, JsVar *event, JsVar *listener, bool addFi
     jsExceptionHere(JSET_TYPEERROR, "First argument must be String");
     return;
   }
-  if (!jsvIsFunction(listener) && !jsvIsString(listener)) {
+  if (!jsvIsCallable(listener) && !jsvIsString(listener)) {
     jsExceptionHere(JSET_TYPEERROR, "Second argument must be a function or a String");
     return;
   }
@@ -1423,6 +1398,14 @@ addTen(2) // returns 13
 ```
  */
 JsVar *jswrap_function_bind(JsVar *parent, JsVar *thisArg, JsVar *argsArray) {
+  if (jsvIsNativeObject(parent)) { // A built-in object like `String` - bind its constructor
+    JsVar *constructor = jswNewConstructorFunction(parent);
+    if (constructor) {
+      JsVar *fn = jswrap_function_bind(constructor, thisArg, argsArray);
+      jsvUnLock(constructor);
+      return fn;
+    }
+  }
   if (!jsvIsFunction(parent)) {
     jsExceptionExpecting(JSET_TYPEERROR, "Function", parent);
     return 0;

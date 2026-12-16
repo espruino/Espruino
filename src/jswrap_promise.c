@@ -64,7 +64,7 @@ static JsVar *jspromise_create_prombox(JsVar ** promise);
 
 static bool _jswrap_promise_is_promise(JsVar *promise) {
   JsVar *constr = jspGetConstructor(promise);
-  bool isPromise = constr && (void*)constr->varData.native.ptr==(void*)jswrap_promise_constructor;
+  bool isPromise = constr && jspIsConstructor(constr, "Promise");
   jsvUnLock(constr);
   return isPromise;
 }
@@ -176,7 +176,7 @@ static void _jswrap_prombox_resolve_or_reject(JsVar *prombox, JsVar *data, bool 
     bool isProm = _jswrap_promise_is_promise(data);
     bool isThenable = false;
     JsVar *then = jsvObjectGetChildIfExists(data,"then");
-    if (jsvIsFunction(then)) isThenable = true;
+    if (jsvIsCallable(then)) isThenable = true;
 
     if (!isThenable && !isProm) {
       _jswrap_promise_seal(promise, data, resolving);
@@ -468,7 +468,7 @@ JsVar *jswrap_promise_resolve(JsVar *data) {
   // returned promise will "follow" that thenable, adopting its eventual state
   if (jsvIsObject(data)) {
     JsVar *then = jsvObjectGetChildIfExists(data,"then");
-    if (jsvIsFunction(then))
+    if (jsvIsCallable(then))
       promise = jswrap_promise_constructor(then);
     jsvUnLock(then);
     if (promise) return promise;
@@ -570,8 +570,8 @@ JsVar *jswrap_promise_then(JsVar *parent, JsVar *onFulfilled, JsVar *onRejected)
   if (!nextPromBox) return 0;
   if (nextProm) {
 
-    if (!jsvIsFunction(onFulfilled)) onFulfilled = 0;
-    if (!jsvIsFunction(onRejected)) onRejected = 0;
+    if (!jsvIsCallable(onFulfilled)) onFulfilled = 0;
+    if (!jsvIsCallable(onRejected)) onRejected = 0;
     int s = jsvObjectGetIntegerChild(parent, JS_PROMISE_STATE_NAME);
     if (s == JS_PROMISE_STATE_PENDING) {
       // Create reaction and attach to promise.

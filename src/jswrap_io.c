@@ -410,7 +410,7 @@ void jswrap_io_digitalWrite(
     }
   } else if (jsvIsObject(pinVar)) {
     JsVar *w = jspGetNamedField(pinVar, "write", false);
-    if (jsvIsFunction(w)) {
+    if (jsvIsCallable(w)) {
       JsVar *v = jsvNewFromInteger(value);
       jsvUnLock2(jspeFunctionCall(w,0,pinVar,false,1,&v), v);
     } else jsExceptionHere(JSET_ERROR, "Invalid pin");
@@ -469,7 +469,7 @@ JsVarInt jswrap_io_digitalRead(JsVar *pinVar) {
   } else if (jsvIsObject(pinVar)) {
     JsVarInt v = 0;
     JsVar *r = jspGetNamedField(pinVar, "read", false);
-    if (jsvIsFunction(r)) {
+    if (jsvIsCallable(r)) {
       v = jsvGetIntegerAndUnLock(jspeFunctionCall(r,0,pinVar,false,0,0));
     } else jsExceptionHere(JSET_ERROR, "Invalid pin");
     jsvUnLock(r);
@@ -911,7 +911,7 @@ JsVar *jswrap_interface_setWatch(
     repeat = jsvGetBool(repeatOrObject);
 
   JsVarInt itemIndex = -1;
-  if (!jsvIsFunction(func) && !jsvIsString(func)) {
+  if (!jsvIsCallable(func) && !jsvIsString(func)) {
     jsExceptionHere(JSET_ERROR, "Function or String not supplied!");
   } else {
     JsVar *watchPtr = jsvNewObject();

@@ -215,6 +215,7 @@ typedef union {
     JsVarFloat floating; ///< The contents of this variable if it is a double
     JsVarDataArrayBufferView arraybuffer; ///< information for array buffer views.
     JsVarDataNative native; ///< A native function
+    uint16_t nativeObject; ///< For native objects (JSV_OBJECT|JSV_NATIVE), the index of the symbol table in jswSymbolTables
     JsVarDataNativeStr nativeStr; ///< A native string (or flash string)
     JsVarDataRef ref; ///< References
 } PACKED_FLAGS JsVarData;
@@ -267,6 +268,8 @@ struct JsVarStruct {
  *
  * For Objects that represent hardware devices, 'nativePtr' is actually set to a special string that
  * contains the device number. See jsiGetDeviceFromClass/jspNewObject
+ * For native objects (built-in objects, OBJECT with JSV_NATIVE set), the first 2 bytes are the index of the
+ * symbol table that contains the object's built-in members. See jswCreateFromSymbolTable
  */
 
 JSV_INLINEABLE JsVarRef jsvGetFirstChild(const JsVar *v);
@@ -419,6 +422,7 @@ bool jsvIsConstant(const JsVar *v);
 bool jsvIsFlashString(const JsVar *v);
 bool jsvIsNumeric(const JsVar *v);
 bool jsvIsFunction(const JsVar *v);
+bool jsvIsCallable(const JsVar *v); ///< Is this a function, or a built-in object like `String` that has a constructor and so can be called?
 bool jsvIsFunctionReturn(const JsVar *v); ///< Is this a function with an implicit 'return' at the start?
 bool jsvIsFunctionParameter(const JsVar *v);
 bool jsvIsObject(const JsVar *v);
@@ -426,6 +430,7 @@ bool jsvIsArray(const JsVar *v);
 bool jsvIsArrayBuffer(const JsVar *v);
 bool jsvIsArrayBufferName(const JsVar *v);
 bool jsvIsNativeFunction(const JsVar *v);
+bool jsvIsNativeObject(const JsVar *v); ///< A built-in object (eg `String`, `String.prototype`) - see jswCreateFromSymbolTable
 bool jsvIsUndefined(const JsVar *v);
 bool jsvIsNull(const JsVar *v);
 bool jsvIsNullish(const JsVar *v);

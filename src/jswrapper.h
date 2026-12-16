@@ -51,6 +51,9 @@ typedef enum {
   // should this just be executed right away and the value returned? Used to encode constants in the symbol table
   // We encode this by setting all bits in the last argument, but leaving the second-last argument as zero
   JSWAT_EXECUTE_IMMEDIATELY = 0x7000,
+  // The pointer is actually the index of a symbol table (in jswSymbolTables), and jswCreateFromSymbolTable should be called with it
+  // This is encoded in the same way as JSWAT_EXECUTE_IMMEDIATELY
+  JSWAT_SYMBOL_TABLE = 0x6000,
   JSWAT_EXECUTE_IMMEDIATELY_MASK = 0x7E00,
 
   JSWAT_THIS_ARG    = 0x8000, ///< whether a 'this' argument should be tacked onto the start
@@ -121,26 +124,29 @@ typedef struct {
 /// Do a binary search of the symbol table list
 JsVar *jswBinarySearch(const JswSymList *symbolsPtr, JsVar *parent, const char *name);
 
-/** If 'name' is something that belongs to an internal function, return it (it'll be created on demand).  */
-JsVar *jswFindBuiltInFunction(JsVar *parent, const char *name);
+/** Given the index of a symbol table, create a 'native object' that represents it. This is a normal
+ * JS object that can contain fields, but it also contains all the items in the symbol table */
+JsVar *jswCreateFromSymbolTable(int tableIndex);
 
-/// Given an object, return the list of symbols for it
+/** If 'name' is a built-in member of 'parent' (which is the root scope or a native object), return it
+ * (it'll be created on demand). 'parentInstance' is used as 'this' for anything that is executed - it's
+ * different from 'parent' when 'parent' is a prototype that we found in 'parentInstance's prototype chain.
+ * Built-in objects (eg `String`) are added to 'parent', and a name is returned */
+JsVar *jswFindBuiltIn(JsVar *parentInstance, JsVar *parent, const char *name);
+
+/// Given the root scope or a native object, return the list of symbols for it
 const JswSymList *jswGetSymbolListForObject(JsVar *parent);
 
-/// Given an object, return the list of symbols for its prototype
-const JswSymList *jswGetSymbolListForObjectProto(JsVar *parent);
+/// If the given native object has a constructor (so can be called), return the symbol for it
+const JswSymPtr *jswGetConstructor(JsVar *parent);
+/// Create a native function for the constructor of a built-in object like `String`, or 0 if it has none
+JsVar *jswNewConstructorFunction(JsVar *parent);
 
 /// Given the name of an Object, see if we should set it up as a builtin or not
 bool jswIsBuiltInObject(const char *name);
 
 /** Given a variable, return the basic object name of it */
 const char *jswGetBasicObjectName(JsVar *var);
-
-/** Given the name of a Basic Object, eg, Uint8Array, String, etc. Return the prototype object's name - or 0.
- * For instance jswGetBasicObjectPrototypeName("Object")==0, jswGetBasicObjectPrototypeName("Integer")=="Object",
- * jswGetBasicObjectPrototypeName("Uint8Array")=="ArrayBufferView"
- *  */
-const char *jswGetBasicObjectPrototypeName(const char *name);
 
 /** Tasks to run on Idle. Returns true if either one of the tasks returned true (eg. they're doing something and want to avoid sleeping) */
 bool jswIdle();
@@ -164,9 +170,8 @@ bool jswOnCharEvent(IOEventFlags channel, char charData);
 void jswOnCustomEvent(IOEventFlags eventFlags, uint8_t *data, int dataLen);
 
 /** If we get this in 'require', do we have the object for this
-  inside the interpreter already? If so, return the native function
-  pointer of the object's constructor */
-void *jswGetBuiltInLibrary(const char *name);
+  inside the interpreter already? If so, return a native object for it */
+JsVar *jswGetBuiltInLibrary(const char *name);
 
 /** If we have a built-in JS module with the given name, return the module's contents - or 0.
  * These can be added using teh followinf in the Makefile/BOARD.py file:
