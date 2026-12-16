@@ -2116,6 +2116,24 @@ JsVar *jsvConvertToUTF8AndUnLock(JsVar *str) {
   return utf8str;
 }
 
+/// Translate a CHARACTER range [startChar, startChar+charCount) into the corresponding BYTE range in a string's data.
+/// For non-UTF8 strings (byte == char) the range is returned unchanged.
+void jsvUTF8CharRangeToByteRange(const JsVar *str, size_t startChar, size_t charCount, size_t *byteStart, size_t *byteCount) {
+  *byteStart = startChar;
+  *byteCount = charCount;
+  if (!jsvIsUTF8String(str)) return;
+  JsvStringIterator it;
+  jsvStringIteratorNew(&it, (JsVar*)str, 0);
+  size_t i;
+  for (i = 0; i < startChar && jsvStringIteratorHasChar(&it); i++)
+    jsvStringIteratorNextUTF8(&it);
+  *byteStart = jsvStringIteratorGetIndex(&it);
+  for (i = 0; i < charCount && jsvStringIteratorHasChar(&it); i++)
+    jsvStringIteratorNextUTF8(&it);
+  *byteCount = jsvStringIteratorGetIndex(&it) - *byteStart;
+  jsvStringIteratorFree(&it);
+}
+
 /// Convert an UTF8 index in a String to a String index in the backing String. THIS IS SLOW. On non-UTF8 builds it passes straight through
 int jsvConvertFromUTF8Index(JsVar *str, int idx) {
   if (!jsvIsUTF8String(str)) return idx;
@@ -2150,6 +2168,19 @@ int jsvConvertToUTF8Index(JsVar *str, int idx) {
   return idx;
 }
 #endif
+
+/// Create a new string from the CHARACTER range [charStart, charStart+charCount) of str.
+/// The substring/substr/slice wrappers work in CHARACTER indices, but jsvNewFromStringVar
+/// wants BYTE offsets.
+JsVar *jsvNewFromUTF8StringVar(const JsVar *str, size_t charStart, size_t charCount) {
+#ifdef ESPR_UNICODE_SUPPORT
+  size_t byteStart, byteCount;
+  jsvUTF8CharRangeToByteRange(str, charStart, charCount, &byteStart, &byteCount);
+  return jsvNewFromStringVar(str, byteStart, byteCount);
+#else
+  return jsvNewFromStringVar(str, charStart, charCount);
+#endif
+}
 
 /** Does this string contain only Numeric characters (with optional '-'/'+' at the front)? NOT '.'/'e' and similar (allowDecimalPoint is for '.' only) */
 bool jsvIsStringNumericInt(const JsVar *var, bool allowDecimalPoint) {

@@ -326,6 +326,8 @@ JsVar *jsvNewWritableStringFromStringVar(const JsVar *str, size_t stridx, size_t
 /** Create a new variable from a substring. If a Native or Flash String, the memory area will be referenced (so the new string may not be writable)
 The Argument must be a string. stridx = start char or str, maxLength = max number of characters (can be JSVAPPENDSTRINGVAR_MAXLENGTH) */
 JsVar *jsvNewFromStringVar(const JsVar *str, size_t stridx, size_t maxLength);
+/// Create a new string from the CHARACTER range [charStart, charStart+charCount) of str (UTF8-aware: converts char offsets to byte offsets on unicode builds)
+JsVar *jsvNewFromUTF8StringVar(const JsVar *str, size_t charStart, size_t charCount);
 /** Create a new writable string from a string (flash/native strings will be cloned, not referenced). argument must be a string. */
 JsVar *jsvNewFromStringVarComplete(JsVar *var);
 JsVar *jsvNewFromInteger(JsVarInt value);
@@ -563,7 +565,10 @@ int jsvGetStringIndexOf(JsVar *str, char ch); ///< Get the index of a character 
 JsVar *jsvGetUTF8BackingString(JsVar *str);
 /// Converts the given string of bytes to UTF8 encoding. Doesn't tag the resulting string with UTF8 though
 JsVar *jsvConvertToUTF8AndUnLock(JsVar *str);
-#endif
+/// Translate a character range [startChar, startChar+charCount) to a byte range for jsvNewFromStringVar/jsvAppendStringVar
+void jsvUTF8CharRangeToByteRange(const JsVar *str, size_t startChar, size_t charCount, size_t *byteStart, size_t *byteCount);
+#endif // ESPR_UNICODE_SUPPORT
+
 /// Convert an UTF8 index in a String to a String index in the backing String. THIS IS SLOW. On non-UTF8 builds it passes straight through
 int jsvConvertFromUTF8Index(JsVar *str, int idx);
 /// Convert a String index in the backing String into a UTF8 index in a String. THIS IS SLOW. On non-UTF8 builds it passes straight through

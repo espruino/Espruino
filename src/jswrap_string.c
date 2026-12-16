@@ -136,7 +136,7 @@ JsVar *jswrap_string_charAt_undefined(JsVar *parent, JsVarInt idx) {
   int uChar = _jswrap_string_charCodeAt(parent, idx);
   if (uChar<0) return 0;
 #ifdef ESPR_UNICODE_SUPPORT
-  if (jsUTF8Bytes(uChar)>1) {
+  if (jsvIsUTF8String(parent) && jsUTF8Bytes(uChar)>1) {
     char uBuf[4];
     unsigned int l = jsUTF8Encode(uChar, uBuf);
     return jsvNewUTF8StringAndUnLock(jsvNewStringOfLength(l, uBuf));
@@ -540,7 +540,8 @@ JsVar *jswrap_string_substring(JsVar *parent, JsVarInt pStart, JsVar *vEnd) {
     pStart = pEnd;
     pEnd = l;
   }
-  return jsvNewFromStringVar(parent, (size_t)pStart, (size_t)(pEnd-pStart));
+  // pStart/pEnd are CHARACTER indices; jsvNewFromUTF8StringVar converts them to byte offsets on unicode builds
+  return jsvNewFromUTF8StringVar(parent, (size_t)pStart, (size_t)(pEnd-pStart));
 }
 
 /*JSON{
@@ -563,7 +564,8 @@ JsVar *jswrap_string_substr(JsVar *parent, JsVarInt pStart, JsVar *vLen) {
   if (pLen<0) pLen = 0;
   if (pStart<0) pStart += (JsVarInt)jsvGetStringLength(parent);
   if (pStart<0) pStart = 0;
-  return jsvNewFromStringVar(parent, (size_t)pStart, (size_t)pLen);
+  // pStart/pLen are CHARACTER indices; jsvNewFromUTF8StringVar converts them to byte offsets on unicode builds
+  return jsvNewFromUTF8StringVar(parent, (size_t)pStart, (size_t)pLen);
 }
 
 /*JSON{
@@ -589,7 +591,8 @@ JsVar *jswrap_string_slice(JsVar *parent, JsVarInt pStart, JsVar *vEnd) {
   if (pStart<0) pStart = 0;
   if (pEnd<0) pEnd = 0;
   if (pEnd<=pStart) return jsvNewFromEmptyString();
-  return jsvNewFromStringVar(parent, (size_t)pStart, (size_t)(pEnd-pStart));
+  // pStart/pEnd are CHARACTER indices; jsvNewFromUTF8StringVar converts them to byte offsets on unicode builds
+  return jsvNewFromUTF8StringVar(parent, (size_t)pStart, (size_t)(pEnd-pStart));
 }
 
 
