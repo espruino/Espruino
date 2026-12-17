@@ -171,6 +171,10 @@ def get_pins():
   pinutils.findpin(pins, "PD17", True)["functions"]["USART2_TX"]=0;
   pinutils.findpin(pins, "PD18", True)["functions"]["USART2_RX"]=0;
 
+  # ADC1_CH0–CH9 = GPIO1–GPIO10
+  for p in range(0, 8):   # driver currently handles CH0..CH7 only
+    pinutils.findpin(pins, "PD"+str(p+1), True)["functions"]["ADC1_IN"+str(p)]=0;
+
   # everything is non-5v tolerant
   #for pin in pins:
   #  pin["functions"]["3.3"]=0;
