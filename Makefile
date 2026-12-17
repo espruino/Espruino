@@ -703,6 +703,11 @@ endif
 ifeq ($(USE_JIT),1)
   DEFINES += -DESPR_JIT
   SOURCES += src/jsjit.c src/jsjitc.c
+  ifeq ($(FAMILY),ESP32_IDF5)
+    SOURCES += targets/esp32/jsjitc_xtensa.c targets/esp32/jsjitc_riscv.c
+  else
+    SOURCES += src/jsjitc_arm_thumb.c
+  endif
 endif
 
 

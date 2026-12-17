@@ -19,3 +19,6 @@ CONFIG_ESP_TASK_WDT=n
 # Free IRAM (which on C3 comes out of heap, and so JsVars) for Espruino's HOT_FUNCTIONs
 CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
 CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+
+# JIT runs compiled code from RAM: keep memory protection, but unlocked so the JIT can allow it to execute while it runs
+CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=n
