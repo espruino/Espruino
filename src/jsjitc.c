@@ -9,7 +9,7 @@
  *
  * ----------------------------------------------------------------------------
  * Recursive descent JIT - code generator functions shared by all CPUs
- * (CPU specific code is in jsjitc_arm_thumb.c, targets/esp32/jsjitc_xtensa.c, targets/esp32/jsjitc_riscv.c)
+ * (CPU specific code is in jsjitc_arm_thumb.c, jsjitc_xtensa.c, jsjitc_riscv.c)
  * ----------------------------------------------------------------------------
 
  See README_JIT.md

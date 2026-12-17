@@ -88,6 +88,7 @@
             ESP8266: Improve build size, remove Waveform class that couldn't be used anyway
             ESP8266: Emulate 8/16 bit loads from flash/IRAM in the LoadStoreError handler instead of rebooting (#2707)
             UTF8: Fix substring/substr/slice/charAt on UTF8 strings (#2822)
+            JIT: Adding JIT compiler support for ESP32 - both Xtensa and RISC-V
 
      2v29 : Array.sort: fix issue where *some* sorts of 10+ items could cause the array not to be GC'd
             Bangle.js: Updated built-in Layout.js with some minor fixes
