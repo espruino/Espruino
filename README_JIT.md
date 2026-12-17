@@ -36,13 +36,15 @@ Performance:
 * Variables are referenced at the start just once and stored on the stack
 * Peephole optimisation for common issues (eg. removing `push r0, pop r0`) are now added
 * When a function is called we load up the address as a 32 bit literal each time. We could maybe have a constant pool or local stub functions?
-* Ints/bools/etc are now stored on the stack and converted when needed. This could allow us to keep some vars as ints, but control flow makes this hard
+* Ints/bools/etc are now stored on the stack and converted when needed
+* Local variables are stored on the stack as raw ints (not JsVars) when the SCAN phase finds that's safe (see the comment above `JsjVarInfo` in `jsjit.c`). Roughly: the first use is `var/let/const x = <int literal>`, every assignment is an int literal or `++`/`--`/`+=`/`-=`/etc with an int literal, and it's only used inside the if/loop block it was declared in. So `for (var i=0;i<10;i++)` keeps `i` as an int. These vars are never created in the function's scope.
 * Comparisons, `+`, `-`, `&`, `|`, `^`, `<<` and `>>` between two values the JIT knows are ints are done with a single call to `_jsxIntOp`, without allocating JsVars
 * Comparing a JsVar with an int on the right (eg `i<10`, but not `10>i`) calls `_jsxCompareIntAndUnLock`, which doesn't allocate if the JsVar is an int
 
 Differences from the interpreter:
 
-* Integer overflow is ignored when the JIT knows both sides are ints: `+` and `-` wrap around at 32 bits rather than turning into a floating point number as they would in normal JS.
+* Integer overflow is ignored when the JIT knows both sides are ints: `+` and `-` wrap around at 32 bits rather than turning into a floating point number as they would in normal JS. This includes int variables, so `var i=2147483647;i++` gives `-2147483648`.
+* Local variables that are stored as ints are never created in the function's scope, so `eval` can't see them: `function f() {'jit';var i=1;return eval('i');}` gives `ReferenceError: "i" is not defined`.
 
 
 ## Testing

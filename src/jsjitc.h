@@ -39,7 +39,8 @@ typedef enum {
   JSJVT_BOOL,
   JSJVT_INT,
   JSJVT_JSVAR,        ///< A JsVar
-  JSJVT_JSVAR_NO_NAME ///< A JsVar, and we know it's not a name so it doesn't need SkipName
+  JSJVT_JSVAR_NO_NAME, ///< A JsVar, and we know it's not a name so it doesn't need SkipName
+  JSJVT_INT_VAR       ///< JSJVT_INT_VAR+n: an int read from int variable n (so we can assign to it). jsjcPop/jsjcGetTopType report this as JSJVT_INT
 } PACKED_FLAGS JsjValueType;
 
 #define JSJVT_NEEDS_UNLOCK(t) (((t)==JSJVT_JSVAR) || ((t)==JSJVT_JSVAR_NO_NAME))
@@ -100,6 +101,12 @@ typedef struct {
   JsVar *vars;
   /// How many words (not bytes) are on the stack reserved for variables?
   int varCount;
+  /// How many of the variables are ints (stored as raw ints at the bottom of the variable stack - see jsjScanEnd)
+  int intVarCount;
+  /// SCAN phase: how many conditional blocks (if/loops) deep are we? Used to decide which vars can be ints
+  int regionDepth;
+  /// SCAN phase: entry in 'vars' for an ID that's about to be assigned to (set in jsjFactorIDAndUnLock)
+  JsVar *scanAssignVar;
   /// How much stuff has been pushed on the stack so far? (including variables)
   int stackDepth;
   /// For each item on the stack, we store its type
@@ -178,6 +185,8 @@ JsjValueType jsjcConvertToJsVar(int reg, JsjValueType varType);
 void jsjcPush(int reg, JsjValueType type);
 // Get the type of the variable on the top of the stack
 JsjValueType jsjcGetTopType();
+// If the top of the stack was read from an int variable, return its index, or -1
+int jsjcGetTopIntVar();
 // Pop off the stack to a register
 JsjValueType jsjcPop(int reg);
 // Add a value to the stack pointer (only multiple of 4)

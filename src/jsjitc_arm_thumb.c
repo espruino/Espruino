@@ -327,29 +327,30 @@ void jsjcSubSP(int amt) {
   jsjcEmit16((uint16_t)(0b1011000010000000 | (amt>>2)));
 }
 
-void jsjcLoadImm(int reg, int regAddr, int offset) {
-  assert((offset&3)==0 && offset>=0);
+// LDR/STR reg,[regAddr,#offset] (regAddr can be SP). The LDR/STR encodings only differ in bit 11
+static void jsjcLoadStoreImm(int reg, int regAddr, int offset, bool isLoad) {
   // https://developer.arm.com/documentation/ddi0308/d/Thumb-Instructions/Alphabetical-list-of-Thumb-instructions/LDR--immediate-
+  assert((offset&3)==0 && offset>=0);
+  assert(reg<8);
+  DEBUG_JIT("%s r%d,[r%d,#%d]\n", isLoad?"LDR":"STR", reg, regAddr, offset);
+  uint16_t op;
   if (regAddr == JSJAR_SP) {
-    assert(reg<2);
-    assert(offset<4096);
-    DEBUG_JIT("LDR r%d,[SP,#%d]\n", reg, offset);
-    jsjcEmit16((uint16_t)(0b1001100000000000 | (offset>>2) | (reg<<10)));
+    assert(offset<1024);
+    op = (uint16_t)(0b1001000000000000 | (reg<<8) | (offset>>2));
   } else {
-    assert(reg<8);
     assert(regAddr<8);
     assert(offset<128);
-    DEBUG_JIT("LDR r%d,[r%d,#%d]\n", reg, regAddr, offset);
-    jsjcEmit16((uint16_t)(0b0110100000000000 | ((offset>>2)<<6) | (regAddr<<3) | reg));
+    op = (uint16_t)(0b0110000000000000 | ((offset>>2)<<6) | (regAddr<<3) | reg);
   }
+  jsjcEmit16(op | (isLoad ? 0x0800 : 0));
+}
+
+void jsjcLoadImm(int reg, int regAddr, int offset) {
+  jsjcLoadStoreImm(reg, regAddr, offset, true);
 }
 
 void jsjcStoreImm(int reg, int regAddr, int offset) {
-  assert((offset&3)==0 && offset>=0 && offset<128);
-  assert(reg<8);
-  assert(regAddr<8);
-  DEBUG_JIT("STR r%d,r%d,#%d\n", reg, regAddr, offset);
-  jsjcEmit16((uint16_t)(0b0110000000000000 | ((offset>>2)<<6) | (regAddr<<3) | reg));
+  jsjcLoadStoreImm(reg, regAddr, offset, false);
 }
 
 void jsjcPushAll() {

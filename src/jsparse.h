@@ -34,6 +34,9 @@ JsVar *jspGetConstructor(JsVar *object);
 /// Check that we have enough stack to recurse. Return true if all ok, error if not.
 bool jspCheckStackPosition();
 
+// Convert tokens for `+=` to `+` and so on. If not found the same code is returned
+int jspConvertAssignmentToOp(int op);
+
 /// Get the prototype of a built-in class (eg "String"), creating it if needed
 JsVar *jspFindPrototypeFor(const char *className);
 

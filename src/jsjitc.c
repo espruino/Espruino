@@ -30,7 +30,7 @@ const char *jsjcGetTypeName(JsjValueType t) {
     case JSJVT_INT: return "int";
     case JSJVT_JSVAR: return "JsVar";
     case JSJVT_JSVAR_NO_NAME: return "JsVar-value";
-    default: return "unknown";
+    default: return "int var";
   }
 }
 
@@ -73,6 +73,9 @@ void jsjcStart(JsjInfo *_jit) {
   jit->blockCount = 0;
   jit->vars = jsvNewObject();
   jit->varCount = 0;
+  jit->intVarCount = 0;
+  jit->regionDepth = 0;
+  jit->scanAssignVar = 0;
   jit->stackDepth = 0;
   jit->regsInUse = 0;
 #if defined(ESP32) && (defined(__XTENSA__) || defined(__riscv))
@@ -162,7 +165,14 @@ JsjValueType jsjcGetTopType() {
   assert(jit->stackDepth>0);
   if (jit->stackDepth==0) return JSJVT_UNDEFINED; // Error!
   if (jit->stackDepth>JSJ_TYPE_STACK_SIZE) return JSJVT_JSVAR; // If too many types, assume JSVAR (we convert when we push)
-  return jit->typeStack[jit->stackDepth-1];
+  JsjValueType t = jit->typeStack[jit->stackDepth-1];
+  return (t>=JSJVT_INT_VAR) ? JSJVT_INT : t;
+}
+
+// If the top of the stack was read from an int variable, return its index, or -1
+int jsjcGetTopIntVar() {
+  if (jit->stackDepth==0 || jit->stackDepth>JSJ_TYPE_STACK_SIZE) return -1;
+  return (int)jit->typeStack[jit->stackDepth-1] - JSJVT_INT_VAR; // negative if not an int var
 }
 
 /// Get the number of a register that we're free to use (or error is none free) and mark as in use

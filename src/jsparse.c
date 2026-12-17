@@ -2183,6 +2183,24 @@ static ALWAYS_INLINE bool jspIsAssignmentOp(int tk) {
   return i<32 && ((JSP_ASSIGNMENT_OPS>>i)&1);
 }
 
+/// Convert tokens for `+=` to `+` and so on. If not found the same code is returned
+int jspConvertAssignmentToOp(int op) {
+  switch (op) {
+    case LEX_PLUSEQUAL: op='+'; break;
+    case LEX_MINUSEQUAL: op='-'; break;
+    case LEX_MULEQUAL: op='*'; break;
+    case LEX_DIVEQUAL: op='/'; break;
+    case LEX_MODEQUAL: op='%'; break;
+    case LEX_ANDEQUAL: op='&'; break;
+    case LEX_OREQUAL: op='|'; break;
+    case LEX_XOREQUAL: op='^'; break;
+    case LEX_RSHIFTEQUAL: op=LEX_RSHIFT; break;
+    case LEX_LSHIFTEQUAL: op=LEX_LSHIFT; break;
+    case LEX_RSHIFTUNSIGNEDEQUAL: op=LEX_RSHIFTUNSIGNED; break;
+  }
+  return op;
+}
+
 /// Handle an assignment (the current token is an assignment operator)
 static NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
   JsVar *rhs;
@@ -2199,19 +2217,7 @@ static NO_INLINE JsVar *__jspeAssignmentExpression(JsVar *lhs) {
         rhs = NULL;
       }
     } else {
-      switch (op) {
-        case LEX_PLUSEQUAL: op='+'; break;
-        case LEX_MINUSEQUAL: op='-'; break;
-        case LEX_MULEQUAL: op='*'; break;
-        case LEX_DIVEQUAL: op='/'; break;
-        case LEX_MODEQUAL: op='%'; break;
-        case LEX_ANDEQUAL: op='&'; break;
-        case LEX_OREQUAL: op='|'; break;
-        case LEX_XOREQUAL: op='^'; break;
-        case LEX_RSHIFTEQUAL: op=LEX_RSHIFT; break;
-        case LEX_LSHIFTEQUAL: op=LEX_LSHIFT; break;
-        case LEX_RSHIFTUNSIGNEDEQUAL: op=LEX_RSHIFTUNSIGNED; break;
-      }
+      op = jspConvertAssignmentToOp(op);
       if (op=='+' && jsvIsName(lhs)) {
         JsVar *currentValue = jsvSkipName(lhs);
         if (jsvIsBasicString(currentValue) && jsvGetRefs(currentValue)==1 && rhs!=currentValue) {

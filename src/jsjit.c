@@ -260,16 +260,19 @@ void jsjFunctionStart() {
 void jsjFunctionReturn(bool isReturnStatement) {
   DEBUG_JIT("; Function return\n");
   int oldStackDepth = jit->stackDepth;
-  if (jit->varCount) {
+  // int vars are at the bottom of the stack (see jsjScanEnd) and we don't want to be trying to unlock them!
+  int unlockCount = jit->stackDepth - jit->intVarCount;
+  if (unlockCount) {
     jsjcMov(4, 0); // save r0 (return value)
     jsjcMov(1, JSJAR_SP);
-    jsjcLiteral32(0, jit->stackDepth);
-    for (int i=0;i<jit->stackDepth;i++) // we don't want to be trying to unlock ints!
+    jsjcLiteral32(0, unlockCount);
+    for (int i=jit->intVarCount;i<jit->stackDepth;i++)
       assert(jit->typeStack[i]==JSJVT_JSVAR || jit->typeStack[i]==JSJVT_JSVAR_NO_NAME);
     jsjcCall(jsvUnLockMany);
-    jsjcAddSP(4*jit->varCount); // pop off anything on the stack
     jsjcMov(0, 4); // restore r0
   }
+  if (jit->varCount)
+    jsjcAddSP(4*jit->varCount); // pop off anything on the stack
   // actual stack depth is stackDepth but at this point varCount==stackDepth we hope
   // and if not an assert will catch us
   jsjcPopAllAndReturn(); // pop r4...r7
@@ -279,74 +282,237 @@ void jsjFunctionReturn(bool isReturnStatement) {
     jit->stackDepth = oldStackDepth;
 }
 
-/* Called when we encounter an ID. This checks if it's in our 'jit->vars'
-list and if not either creates (creationOp==LEX_R_VAR/LET/CONST) or
-tries to find it (creationOp==LEX_ID) it in our global scope.
-hasInitialiser=true if an initial value is already on the stack.
+/* jit->vars maps each variable's name to a JsjVarInfo (stored as an int).
+ *
+ * A variable can be stored on the stack as a raw int (JsjVarInfo.isInt) rather than a JsVar if:
+ *  - The first time we see it is a `var/let/const x = ...` declaration
+ *  - Every assignment to it (including that one) is an int literal, or is ++/--/+=/-=/etc
+ *    with an int literal (see jsjScanAssignAndUnLock)
+ *  - It's only used inside the if/loop block it was declared in (so it can never be read before
+ *    it's declared - see jsjRegionEnd)
+ * Those vars are never created in the function's scope, so nothing else (eg. `eval`) can see them.
+ */
+typedef union {
+  int value; ///< What's actually stored in jit->vars
+  struct {
+    unsigned int index : 16;   ///< Index of the variable on the stack (0 = bottom). Only valid after jsjScanEnd
+    unsigned int noName : 1;   ///< The variable on the stack is a value, not a NAME (eg. a pin), so needs no SkipName
+    unsigned int declared : 1; ///< First seen in a var/let/const (so we create it in our scope with _jsxAddVar)
+    unsigned int isInt : 1;    ///< The variable can be stored as an int (see above)
+    unsigned int depth : 10;   ///< SCAN: jit->regionDepth when it was declared, or VARINFO_DEPTH_CLOSED if that region has ended
+  };
+} JsjVarInfo;
+#define VARINFO_DEPTH_CLOSED 0x3FF ///< JsjVarInfo.depth when the region a var was declared in has ended
+
+/// Is this token '=', '+=', etc?
+static bool jsjIsAssignOp(int tk) {
+  return tk=='=' || jspConvertAssignmentToOp(tk)!=tk;
+}
+
+unsigned int jsjGetBinaryExpressionPrecedence(int op);
+/// Is this a maths op that _jsxIntOp can handle?
+static bool jsjIsIntOp(int op) {
+  // precedence 3..9 covers | ^ & == != < > <= >= << >> + -, apart from these two
+  unsigned int precedence = jsjGetBinaryExpressionPrecedence(op);
+  return precedence>=3 && precedence<=9 && op!=LEX_R_INSTANCEOF && op!=LEX_RSHIFTUNSIGNED;
+}
+
+/// Get the offset from SP of variable number 'varIndex'
+static int jsjGetVarOffset(int varIndex) {
+  return (jit->stackDepth - (varIndex+1)) * 4;
+}
+
+/// Look up a builtin variable (eg. a pin) by name
+static JsVar *jsjFindBuiltIn(JsVar *name) {
+  char tokenName[JSLEX_MAX_TOKEN_LENGTH];
+  jsvGetString(name, tokenName, sizeof(tokenName));
+  return jsvSkipNameAndUnLock(jswFindBuiltIn(execInfo.root, execInfo.root, tokenName));
+}
+
+/// Get the info for 'varEntry' (a name in jit->vars). All zeros if it has no info yet
+static JsjVarInfo jsjGetVarInfo(JsVar *varEntry) {
+  JsjVarInfo info;
+  info.value = jsvGetIntegerAndUnLock(jsvSkipName(varEntry));
+  return info;
+}
+
+/// Set the info for 'varEntry' (a name in jit->vars)
+static void jsjSetVarInfo(JsVar *varEntry, JsjVarInfo info) {
+  JsVar *v = jsvNewFromInteger(info.value);
+  jsvSetValueOfName(varEntry, v);
+  jsvUnLock(v);
+}
+
+/// SCAN: the variable 'varEntry' (a name in jit->vars, which is unlocked) is assigned to. isIntAssign=false if it can't be an int now
+static void jsjScanAssignAndUnLock(JsVar *varEntry, bool isIntAssign) {
+  if (varEntry && !isIntAssign) {
+    JsjVarInfo info = jsjGetVarInfo(varEntry);
+    info.isInt = false;
+    jsjSetVarInfo(varEntry, info);
+  }
+  jsvUnLock(varEntry);
+}
+
+typedef enum {
+  JSJVI_REGION_END, ///< SCAN: a region (if/loop body) has ended - mark int vars that were declared in it as closed
+  JSJVI_COUNT_INTS, ///< SCAN end: count up int vars into jit->intVarCount (and clear isInt if we can't have that many)
+  JSJVI_CREATE      ///< SCAN end: give each var its index on the stack, and create the code to put it there
+} JsjVarsIteration;
+
+/// Iterate over all variables in jit->vars, updating their JsjVarInfo
+static void jsjIterateVars(JsjVarsIteration action) {
+  /* Int vars go at the bottom of the stack (indices 0..intVarCount-1, space made by jsjScanEnd)
+  and JsVars go above them, so we keep a separate count of the next index for each */
+  int nextIntIndex = 0, nextVarIndex = jit->intVarCount;
+  JsvObjectIterator it;
+  jsvObjectIteratorNew(&it, jit->vars);
+  while (jsvObjectIteratorHasValue(&it)) {
+    JsjVarInfo info = jsjGetVarInfo(it.var);
+    if (action==JSJVI_REGION_END) {
+      /* The region we're leaving was where this var was declared, so it may not have
+      been set. If it's used again, jsjFactorIDAndUnLock will see that and make it a JsVar */
+      if (info.isInt && info.depth==jit->regionDepth)
+        info.depth = VARINFO_DEPTH_CLOSED;
+    } else if (action==JSJVI_COUNT_INTS) {
+      /* We can only track the type of JSJ_TYPE_STACK_SIZE things on the stack,
+      so we can't have more int vars than that */
+      if (info.isInt && jit->intVarCount<JSJ_TYPE_STACK_SIZE)
+        jit->intVarCount++;
+      else
+        info.isInt = false;
+    } else { // JSJVI_CREATE
+      if (info.isInt) { // int var - jsjScanEnd already made space for it at the bottom of the stack
+        info.index = nextIntIndex++;
+      } else { // JsVar - create code to find/create the variable and push it onto the stack
+        JsVar *name = jsvObjectIteratorGetKey(&it);
+        JsVar *builtin = NULL;
+        if (info.declared) {
+          DEBUG_JIT("; Variable Decl %j\n", name);
+          jsjcLiteralString(0, name, true); // null terminated string in r0
+          jsjcCall(_jsxAddVar); // _jsxAddVar(r0:name)
+        } else {
+          builtin = jsjFindBuiltIn(name);
+          if (jsvIsPin(builtin)) { // it's a built-in pin - just create it in place rather than searching
+            DEBUG_JIT("; Native Pin %j\n", name);
+            jsjcLiteral32(0, jsvGetInteger(builtin));
+            jsjcCall(jsvNewFromPin);
+            info.noName = true; // we're sure there's no name
+          } else { // just search for the variable the normal way
+            /* We can't create native functions here because of #2690 - eg `NRF.emit` needs to use the 'real' NRF as 'this' */
+            DEBUG_JIT("; Find Variable %j\n", name);
+            jsjcLiteralString(0, name, true); // null terminated string in r0
+            jsjcCall(jspGetNamedVariable); // Find the var in the current scopes (always returns something even if it's jsvNewChild)
+          }
+        }
+        jsvUnLock2(name, builtin);
+        jsjcPush(0, info.noName ? JSJVT_JSVAR_NO_NAME : JSJVT_JSVAR);
+        info.index = nextVarIndex++;
+      }
+    }
+    jsjSetVarInfo(it.var, info);
+    jsvObjectIteratorNext(&it);
+  }
+  jsvObjectIteratorFree(&it);
+  if (action==JSJVI_CREATE) jit->varCount = nextVarIndex;
+}
+
+/// Called before code that might not be executed (if/loops)
+static void jsjRegionStart() {
+  jit->regionDepth++;
+}
+
+/// Called after code that might not be executed (if/loops)
+static void jsjRegionEnd() {
+  if (jit->phase == JSJP_SCAN) jsjIterateVars(JSJVI_REGION_END);
+  jit->regionDepth--;
+}
+
+/// Called at the end of the SCAN phase - creates the code that puts our variables on the stack
+static void jsjScanEnd() {
+  jsvUnLock(jit->scanAssignVar);
+  jit->scanAssignVar = 0;
+  if (!JSJ_PARSING) return;
+  jsjIterateVars(JSJVI_COUNT_INTS);
+  if (jit->intVarCount) { // int vars go first, and we don't need to initialise them
+    jsjcSubSP(4*jit->intVarCount);
+    for (int i=0;i<jit->intVarCount;i++)
+      jit->typeStack[i] = JSJVT_INT;
+  }
+  jsjIterateVars(JSJVI_CREATE);
+}
+
+/* Called when we encounter an ID. In the SCAN phase this adds it to our 'jit->vars' list,
+(creationOp==LEX_R_VAR/LET/CONST if it's being declared, or LEX_ID if it's just used).
+In the EMIT phase it pushes the variable onto the stack.
 If the ID was something built-in, its value is returned (we pass this into FactorMember) */
 JsVar *jsjFactorIDAndUnLock(JsVar *name, LEX_TYPES creationOp) {
-  const int VARINDEX_MASK = 0xFFFF; // mask to return the actual var index
-  const int VARINDEX_NO_NAME = 0x10000; // flag set if we're sure there is no name
   // search for var in our list...
-  JsVar *varIndex = jsvFindChildFromVar(jit->vars, name, true/*addIfNotFound*/);
-  JsVar *varIndexVal = jsvSkipName(varIndex);
-  JsVar *builtin = NULL;
-  if (creationOp==LEX_ID) {
-    char tokenName[JSLEX_MAX_TOKEN_LENGTH];
-    jsvGetString(name, tokenName, sizeof(tokenName));
-    builtin = jsvSkipNameAndUnLock(jswFindBuiltIn(execInfo.root, execInfo.root, tokenName));
-  }
-  if (jit->phase == JSJP_SCAN && jsvIsUndefined(varIndexVal)) {
-    // We don't have it yet - create a var list entry
-    JsjValueType varType = JSJVT_JSVAR;
-    // Now add the code which will create the variable right at the start of the file
-    if (creationOp==LEX_ID) { // Just a normal ID
-      // See if it's a builtin function, if builtinFunction!=0
-      /*if (jsvIsNativeFunction(builtin)) { // it's a built-in function - just create it in place rather than searching
-        // we can't do this because of #2690 - eg `NRF.emit` needs to use the 'real' NRF as 'this'
-        DEBUG_JIT("; Native Function %j\n", name);
-        jsjcLiteral32(0, (uint32_t)builtin->varData.native.ptr);
-        jsjcLiteral32(1, (uint16_t)builtin->varData.native.argTypes);
-        jsjcCall(jsvNewNativeFunction); // JsVar *jsvNewNativeFunction(void (*ptr)(void), unsigned short argTypes)
-        varType = JSJVT_JSVAR_NO_NAME;
-      } else */if (jsvIsPin(builtin)) { // it's a built-in pin - just create it in place rather than searching
-        DEBUG_JIT("; Native Pin %j\n", name);
-        jsjcLiteral32(0, jsvGetInteger(builtin));
-        jsjcCall(jsvNewFromPin); // JsVar *jsvNewNativeFunction(void (*ptr)(void), unsigned short argTypes)
-        varType = JSJVT_JSVAR_NO_NAME;
-      } else { // it's not a builtin function - just search for the variable the normal way
-        DEBUG_JIT("; Find Variable %j\n", name);
-        jsjcLiteralString(0, name, true); // null terminated string in r0
-        jsjcCall(jspGetNamedVariable); // Find the var in the current scopes (always returns something even if it's jsvNewChild)
+  JsVar *varEntry = jsvFindChildFromVar(jit->vars, name, true/*addIfNotFound*/);
+  JsVar *varEntryVal = jsvSkipName(varEntry);
+  bool isNew = !varEntryVal; // no info stored yet
+  JsjVarInfo info;
+  info.value = jsvGetIntegerAndUnLock(varEntryVal);
+  JsVar *builtin = (creationOp==LEX_ID) ? jsjFindBuiltIn(name) : NULL;
+  if (jit->phase == JSJP_SCAN) {
+    if (isNew) { // We don't have it yet - create a var list entry (see jsjScanEnd)
+      if (creationOp!=LEX_ID) { // it's a declaration
+        info.declared = true;
+        if (lex->tk=='=' && jit->regionDepth<VARINFO_DEPTH_CLOSED) { // could be an int - see jsjScanAssignAndUnLock
+          info.isInt = true;
+          info.depth = jit->regionDepth;
+        }
       }
-    } else if (creationOp==LEX_R_VAR || creationOp==LEX_R_LET || creationOp==LEX_R_CONST) {
-      DEBUG_JIT("; Variable Decl %j\n", name);
-      jsjcLiteralString(0, name, true); // null terminated string in r0
-      // _jsxAddVar(r0:name)
-      jsjcCall(_jsxAddVar); // add the variable
-    } else assert(0);
-    jsjcPush(0, varType); // Push the value onto the stack (which will end up being our vars list after SCAN phase)
-    // Now add the index to our list
-    int varIndexNumber = jit->varCount++;
-    if (varType == JSJVT_JSVAR_NO_NAME)
-      varIndexNumber |= VARINDEX_NO_NAME; // if we're sure there's no name
-    varIndexVal = jsvNewFromInteger(varIndexNumber);
-    jsvSetValueOfName(varIndex, varIndexVal);
-  }
-  // Now, we have the var already - just reference it
-  int varIndexI = jsvGetIntegerAndUnLock(varIndexVal);
-  if (jit->phase == JSJP_EMIT) {
-    JsjValueType varType = JSJVT_JSVAR;
-    if (varIndexI & VARINDEX_NO_NAME) // decode varType from the flags
-      varType = JSJVT_JSVAR_NO_NAME;
-    varIndexI &= VARINDEX_MASK;
+    } else if (info.depth > jit->regionDepth) // used outside the region where it was declared (or that region has ended)
+      info.isInt = false;
+    jsjSetVarInfo(varEntry, info);
+    if (jsjIsAssignOp(lex->tk)) { // we're about to be assigned to - jsjAssignmentExpression or jsjStatementVar will check what with
+      jsvUnLock(jit->scanAssignVar);
+      jit->scanAssignVar = jsvLockAgain(varEntry);
+    }
+  } else if (jit->phase == JSJP_EMIT) { // Now, we have the var already - just reference it
     DEBUG_JIT("; Reference var %j\n", name);
-    jsjcLoadImm(0, JSJAR_SP, (jit->stackDepth - (varIndexI+1)) * 4);
-    jsjcCall(jsvLockAgain);
-    jsjcPush(0, varType); // Push, with the type we got from the varIndex flags
+    jsjcLoadImm(0, JSJAR_SP, jsjGetVarOffset(info.index));
+    if (info.isInt) { // An int - we can just use it directly
+      jsjcPush(0, (jit->stackDepth < JSJ_TYPE_STACK_SIZE) ? (JsjValueType)(JSJVT_INT_VAR + info.index) : JSJVT_INT);
+    } else {
+      jsjcCall(jsvLockAgain);
+      jsjcPush(0, info.noName ? JSJVT_JSVAR_NO_NAME : JSJVT_JSVAR);
+    }
   }
-  jsvUnLock2(varIndex, name);
+  jsvUnLock2(varEntry, name);
   return builtin;
+}
+
+/// EMIT: Is 'name' an int var? If so return its index, otherwise -1
+static int jsjGetIntVarIndex(JsVar *name) {
+  JsVar *varEntry = jsvFindChildFromVar(jit->vars, name, false);
+  JsjVarInfo info = jsjGetVarInfo(varEntry);
+  jsvUnLock(varEntry);
+  return info.isInt ? (int)info.index : -1;
+}
+
+/// EMIT: Store r0 into int var 'varIndex'
+static void jsjStoreIntVar(int varIndex) {
+  jsjcStoreImm(0, JSJAR_SP, jsjGetVarOffset(varIndex));
+}
+
+/// EMIT: r0 = r0 +/- 1 (op = LEX_PLUSPLUS/LEX_MINUSMINUS) then store in int var 'varIndex'
+static void jsjIntVarIncDec(int varIndex, int op) {
+  jsjcLiteral8(1, 1);
+  jsjcLiteral8(2, op==LEX_PLUSPLUS ? '+' : '-');
+  jsjcCall(_jsxIntOp);
+  jsjStoreIntVar(varIndex);
+}
+
+/// EMIT: an int var was assigned something that isn't an int - jsjScanAssignAndUnLock should have stopped this
+static void jsjIntVarError() {
+  jsExceptionHere(JSET_ERROR, "JIT: can't assign to int var");
+}
+
+/// EMIT: we're about to assign to the top of the stack, but it's not an int var. If it's an int it's probably
+/// a copy of an int var we can't assign to (eg `(i)=1` or `i` when the type stack is full) - so error
+static void jsjIntVarCheck() {
+  if (jsjcGetTopType()==JSJVT_INT) jsjIntVarError();
 }
 
 void jsjFactorObject() {
@@ -791,16 +957,33 @@ void jsjFactorFunctionCall() {
   }
 }
 
+/// EMIT: ++/-- (op = LEX_PLUSPLUS/LEX_MINUSMINUS) on the top of the stack, leaving the old (isPostfix) or new value on the stack
+static void jsjIncDec(int op, bool isPostfix) {
+  int intVar = jsjcGetTopIntVar();
+  if (intVar>=0) {
+    jsjcPop(0); // old value -> r0
+    if (isPostfix) jsjcPush(0, JSJVT_INT); // push result (value BEFORE we inc/dec)
+    jsjIntVarIncDec(intVar, op);
+    if (!isPostfix) jsjcPush(0, JSJVT_INT); // push result (value AFTER we inc/dec)
+  } else {
+    jsjIntVarCheck();
+    jsjPopAsVar(0); // var -> r0
+    jsjcLiteral32(1, op==LEX_PLUSPLUS ? '+' : '-'); // add the operation
+    if (isPostfix) {
+      jsjcCall(_jsxPostfixIncDec); // JsVar *_jsxPostfixIncDec(JsVar *var, char op)
+      jsjcPush(0, JSJVT_JSVAR_NO_NAME); // push result (value BEFORE we inc/dec)
+    } else {
+      jsjcCall(_jsxPrefixIncDec); // JsVar *_jsxPrefixIncDec(JsVar *var, char op)
+      jsjcPush(0, JSJVT_JSVAR); // push result (value AFTER we inc/dec) - this is STILL a NAME
+    }
+  }
+}
+
 void __jsjPostfixExpression() {
   while (lex->tk==LEX_PLUSPLUS || lex->tk==LEX_MINUSMINUS) {
     int op = lex->tk; // POSFIX expression =>  i++, i--
     JSP_ASSERT_MATCH(op);
-    if (jit->phase == JSJP_EMIT) {
-      jsjPopAsVar(0); // old value -> r0
-      jsjcLiteral32(1, op==LEX_PLUSPLUS ? '+' : '-'); // add the operation
-      jsjcCall(_jsxPostfixIncDec); // JsVar *_jsxPostfixIncDec(JsVar *var, char op)
-      jsjcPush(0, JSJVT_JSVAR_NO_NAME); // push result (value BEFORE we inc/dec)
-    }
+    if (jit->phase == JSJP_EMIT) jsjIncDec(op, true);
   }
 }
 
@@ -810,12 +993,7 @@ void jsjPostfixExpression() {
     int op = lex->tk;
     JSP_ASSERT_MATCH(op);
     jsjPostfixExpression(); // recurse to get our var...
-    if (jit->phase == JSJP_EMIT) {
-      jsjPopAsVar(0); // old value -> r0
-      jsjcLiteral32(1, op==LEX_PLUSPLUS ? '+' : '-'); // add the operation
-      jsjcCall(_jsxPrefixIncDec); // JsVar *_jsxPrefixIncDec(JsVar *var, char op)
-      jsjcPush(0, JSJVT_JSVAR); // push result (value AFTER we inc/dec) - this is STILL a NAME
-    }
+    if (jit->phase == JSJP_EMIT) jsjIncDec(op, false);
   } else
     jsjFactorFunctionCall();
   __jsjPostfixExpression();
@@ -966,8 +1144,7 @@ void __jsjBinaryExpression(unsigned int lastPrecedence) {
         }
         jsvUnLock2(av, bv);
       } else */if (jit->phase == JSJP_EMIT) {  // --------------------------------------------- NORMAL
-        // precedence 3..9 covers the ops _jsxIntOp handles (| ^ & == != < > <= >= << >> + -), apart from these two
-        bool isIntOp = precedence>=3 && precedence<=9 && op!=LEX_R_INSTANCEOF && op!=LEX_RSHIFTUNSIGNED;
+        bool isIntOp = jsjIsIntOp(op);
         bool isCompare = isIntOp && (precedence==6 || precedence==7);
         int regTmp = jsjcClaimFreeReg();
         JsjValueType typeB = jsjcPop(regTmp); // b -> rT
@@ -1044,46 +1221,57 @@ void jsjConditionalExpression() {
   }
 }
 
+/// Parse the RHS of an assignment. In SCAN phase, tell jsjScanAssignAndUnLock if we assigned an int, and if intOp=true (the op keeps an int an int)
+static void jsjAssignmentRHS(bool intOp) {
+  JsVar *target = jit->scanAssignVar; // var we're assigning to (if SCAN phase)
+  jit->scanAssignVar = 0;
+  size_t rhsStart = lex->tokenStart;
+  bool isInt = intOp && lex->tk==LEX_INT;
+  jsjAssignmentExpression();
+  jsjScanAssignAndUnLock(target, isInt && lex->tokenLastStart==rhsStart); // RHS was just one int token
+}
+
 NO_INLINE void jsjAssignmentExpression() {
   // parse LHS
   jsjConditionalExpression();
   if (!JSJ_PARSING) return;
-  if (lex->tk=='=' || lex->tk==LEX_PLUSEQUAL || lex->tk==LEX_MINUSEQUAL ||
-      lex->tk==LEX_MULEQUAL || lex->tk==LEX_DIVEQUAL || lex->tk==LEX_MODEQUAL ||
-      lex->tk==LEX_ANDEQUAL || lex->tk==LEX_OREQUAL ||
-      lex->tk==LEX_XOREQUAL || lex->tk==LEX_RSHIFTEQUAL ||
-      lex->tk==LEX_LSHIFTEQUAL || lex->tk==LEX_RSHIFTUNSIGNEDEQUAL) {
-
+  if (jsjIsAssignOp(lex->tk)) {
     int op = lex->tk;
     JSP_ASSERT_MATCH(op);
-
-    jsjAssignmentExpression();
+    // Get the maths op for +=/-=/etc
+    op = jspConvertAssignmentToOp(op);
+    bool intOp = op=='=' || jsjIsIntOp(op);
+    jsjAssignmentRHS(intOp);
     if (jit->phase == JSJP_EMIT) {
       int regTmp = jsjcClaimFreeReg();
-      jsjPopAsVar(regTmp); // pop RHS to regTmp
-      jsjPopAsVar(0); // pop LHS to r0
-      jsjcMov(1, regTmp); // RHS -> r1 (converting r0 could have clobbered r1)
-      jsjcReturnFreeReg(regTmp);
-      if (op=='=') {
-        // this is like jsvReplaceWithOrAddToRoot but it unlocks the RHS for us
-        jsjcCall(_jsxAssignment); // JsVar *_jsxAssignment(JsVar *dst, JsVar *src)
+      JsjValueType rhsType = jsjcPop(regTmp); // pop RHS to regTmp
+      int intVar = jsjcGetTopIntVar();
+      if (intVar>=0) { // assigning to an int var
+        if (rhsType!=JSJVT_INT || !intOp) jsjIntVarError();
+        jsjcPop(0); // LHS (current value) -> r0
+        jsjcMov(1, regTmp); // RHS -> r1
+        if (op=='=') jsjcMov(0, 1);
+        else {
+          jsjcLiteral8(2, op);
+          jsjcCall(_jsxIntOp);
+        }
+        jsjStoreIntVar(intVar);
+        jsjcPush(0, JSJVT_INT); // push the result back on
       } else {
-        if (op==LEX_PLUSEQUAL) op='+';
-        else if (op==LEX_MINUSEQUAL) op='-';
-        else if (op==LEX_MULEQUAL) op='*';
-        else if (op==LEX_DIVEQUAL) op='/';
-        else if (op==LEX_MODEQUAL) op='%';
-        else if (op==LEX_ANDEQUAL) op='&';
-        else if (op==LEX_OREQUAL) op='|';
-        else if (op==LEX_XOREQUAL) op='^';
-        else if (op==LEX_RSHIFTEQUAL) op=LEX_RSHIFT;
-        else if (op==LEX_LSHIFTEQUAL) op=LEX_LSHIFT;
-        else if (op==LEX_RSHIFTUNSIGNEDEQUAL) op=LEX_RSHIFTUNSIGNED;
-        else assert(0);
-        jsjcLiteral8(2, op);
-        jsjcCall(_jsxMathAssignment); // JsVar *_jsxMathAssignment(JsVar *var, JsVar *rhs, char op)
+        jsjIntVarCheck();
+        jsjcConvertToJsVar(regTmp, rhsType);
+        jsjPopAsVar(0); // pop LHS to r0
+        jsjcMov(1, regTmp); // RHS -> r1 (converting r0 could have clobbered r1)
+        if (op=='=') {
+          // this is like jsvReplaceWithOrAddToRoot but it unlocks the RHS for us
+          jsjcCall(_jsxAssignment); // JsVar *_jsxAssignment(JsVar *dst, JsVar *src)
+        } else {
+          jsjcLiteral8(2, op);
+          jsjcCall(_jsxMathAssignment); // JsVar *_jsxMathAssignment(JsVar *var, JsVar *rhs, char op)
+        }
+        jsjcPush(0, JSJVT_JSVAR); // push the result (LHS) back on
       }
-      jsjcPush(0, JSJVT_JSVAR); // push the result (LHS) back on
+      jsjcReturnFreeReg(regTmp);
     }
   }
 }
@@ -1129,15 +1317,21 @@ void jsjStatementVar() {
     JsVar *name = jslGetTokenValueAsVar();
     JSP_ASSERT_MATCH(LEX_ID);
     bool hasInitialiser = lex->tk == '=';
+    int intVar = (jit->phase == JSJP_EMIT) ? jsjGetIntVarIndex(name) : -1;
     /* create the variable locally, and in our var table. If we're emitting now
-    and there's no initial value, we don't need to do anything */
-    if (hasInitialiser || jit->phase != JSJP_EMIT)
+    and there's no initial value (or it's an int var), we don't need to do anything */
+    if ((hasInitialiser && intVar<0) || jit->phase != JSJP_EMIT)
       jsvUnLock(jsjFactorIDAndUnLock(name, declType));
+    else
+      jsvUnLock(name);
     if (hasInitialiser) { // sort out initialiser
       DEBUG_JIT_EMIT("; Variable's initialiser\n");
       JSP_ASSERT_MATCH('=');
-      jsjAssignmentExpression();
-      if (jit->phase == JSJP_EMIT) {
+      jsjAssignmentRHS(true);
+      if (intVar>=0) {
+        if (jsjcPop(0)!=JSJVT_INT) jsjIntVarError();
+        jsjStoreIntVar(intVar);
+      } else if (jit->phase == JSJP_EMIT) {
         // _jsxVarInitialAssign(r0:var, r1:isConstant, r2:initialValue)
         jsjPopAsVar(4); // r2 -> initial value
         jsjPopAsVar(0); // r0 -> variable (from jsjFactorIDAndUnLock)
@@ -1206,7 +1400,8 @@ void jsjStatementFor() {
   // after the main loop
   int codePosCondition = jsjcGetByteCount();
   DEBUG_JIT_EMIT("; FOR condition\n");
-  if (lex->tk != ';') {
+  bool hasCondition = lex->tk != ';';
+  if (hasCondition) {
     jsjExpression(); // condition
     if (jit->phase == JSJP_EMIT) {
       jsjPopAsBool(0);
@@ -1233,7 +1428,8 @@ void jsjStatementFor() {
   DEBUG_JIT_EMIT("; Branch OVER main block to END\n");
   // Now figure out the jump length and jump (if condition is false)
   if (jit->phase == JSJP_EMIT) {
-    jsjcBranchConditionalRelative(JSJAC_EQ, jsvGetStringLength(iteratorBlock) + jsvGetStringLength(mainBlock) + 4, JSJC_FORCE_4BYTE);
+    if (hasCondition) // if no condition (`for (;;)`) we don't jump out
+      jsjcBranchConditionalRelative(JSJAC_EQ, jsvGetStringLength(iteratorBlock) + jsvGetStringLength(mainBlock) + 4, JSJC_FORCE_4BYTE);
     DEBUG_JIT_EMIT("; FOR Main block\n");
     jsjcEmitBlock(mainBlock);
     DEBUG_JIT_EMIT("; FOR Iterator block\n");
@@ -1358,7 +1554,9 @@ void jsjStatement() {
   } else JSP_MATCH(LEX_EOF);
 }
 
+// The body of an if/loop - which may not be executed
 void jsjBlockOrStatement() {
+  jsjRegionStart();
   if (lex->tk=='{') {
     jsjBlock();
   } else {
@@ -1366,6 +1564,7 @@ void jsjBlockOrStatement() {
     if (lex->tk==';') JSP_ASSERT_MATCH(';');
     // FIXME pop?
   }
+  jsjRegionEnd();
 }
 
 JsVar *jsjParseFunction() {
@@ -1381,6 +1580,7 @@ JsVar *jsjParseFunction() {
   size_t codeStartPosition = lex->tokenStart; // otherwise we include 'jit' too!
   jit->phase = JSJP_SCAN; DEBUG_JIT("; ============ SCAN PHASE\n");
   jsjBlockNoBrackets();
+  jsjScanEnd();
   if (JSJ_PARSING) { // if no error, re-parse and create code
     jslSeekTo(codeStartPosition);
     jit->phase = JSJP_EMIT; DEBUG_JIT("; ============ EMIT PHASE\n");
@@ -1426,6 +1626,7 @@ JsVar *jsjEvaluateVar(JsVar *str) {
   jslCharPosFromLex(&codeStartPosition);
   jit->phase = JSJP_SCAN;
   jsjExpression();
+  jsjScanEnd();
   if (JSJ_PARSING) { // if no error, re-parse and create code
     jslSeekToP(&codeStartPosition);
     jslCharPosFree(&codeStartPosition);
