@@ -120,9 +120,9 @@ typedef enum {
 
 #define jslJumpTableEnd 124 // '|' - the last handled character
 #define jslJumpTableForwardSlash (jslJumpTableEnd+1) // used for fast whitespace handling
-#ifdef ESPR_RODATA_IN_FLASH
-// not const: const data is moved to flash, and the lexer reads this table for every character
-// (each byte read from flash goes through the exception handler), so keep it in RAM
+#ifdef ESP8266
+// ESP8266 only - not const: ESP8266 moves const data to flash, and the lexer reads this table for every
+// character (each byte read from flash goes through the exception handler), so keep it in RAM
 jslJumpTableEnum jslJumpTable[jslJumpTableEnd+2] = {
 #else
 const jslJumpTableEnum jslJumpTable[jslJumpTableEnd+2] = {

@@ -61,10 +61,8 @@ endif
 endif
 	$(Q)$(LD) $(OPTIMIZEFLAGS) -nostdlib -Wl,--no-check-sections -Wl,-static -r -o $@ $(OBJS)
 	$(Q)$(OBJCOPY) $(LD_RENAME) $@
-ifneq ($(findstring -DESPR_RODATA_IN_FLASH,$(DEFINES)),)
-# move all Espruino const data (.rodata*) to flash to save RAM - narrow reads from flash are handled by ESPR_EXCEPTION_HANDLER
+# move all Espruino const data (.rodata*) to flash to save RAM - 8/16 bit reads from flash are emulated by the LoadStoreError handler in user_main.c
 	$(Q)$(OBJCOPY) $$($(OBJDUMP) -h $@ | awk '$$2 ~ /^\.rodata/ {printf " --rename-section %s=.irom.text", $$2}') $@
-endif
 
 # generate fully linked 'user1' .elf using linker script for first OTA partition
 $(USER1_ELF): $(PARTIAL) $(LINKER_FILE)

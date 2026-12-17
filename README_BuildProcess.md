@@ -204,13 +204,6 @@ These are used for STM32:
 * `ESPR_MIN_WFI_TIME_MS` - STM32: default 0.1ms, but if set, Espruino won't enter __WFI sleep unless the next setInterval is more than this number of milliseconds away
 * `ESPR_LCD_MANUAL_BACKLIGHT` - STM32/FSMC: Don't turn the backlight on and leave code to do this manually
 
-These are for ESP8266:
-
-* `ESPR_EXCEPTION_HANDLER` installs a handler for the LoadStoreError exception (EXCCAUSE 3) that emulates 8/16 bit reads
-  from flash or IRAM with an aligned 32 bit read, instead of rebooting. 8/16 bit writes still reboot.
-* `ESPR_RODATA_IN_FLASH` moves Espruino's const data (`.rodata`, mostly strings) from RAM to flash after linking,
-  which frees ~8.5kB RAM. Needs `ESPR_EXCEPTION_HANDLER`, because 8/16 bit reads from flash go through it (slower).
-
 ### chip
 
 * `part` - Chip part number (this is defined in the compiler - eg if the part is `STM32F401CDU6`, `-DSTM32F401CDU6` is put on the GCC command-line)

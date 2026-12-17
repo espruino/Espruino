@@ -74,7 +74,6 @@ void ets_bzero(void *s, size_t n);
 
 #endif
 
-#ifdef ESPR_EXCEPTION_HANDLER
 #include <xtensa/corebits.h>
 /* Frame that the ROM's _xtos_c_wrapper_handler passes to a C exception
  * handler (same layout the NONOS SDK 3.x load_non_32_wide_handler uses).
@@ -92,5 +91,4 @@ typedef void (*EsprExcHandler)(EsprExcFrame *frame, int cause);
 void esp8266_exception_handler_init(void);
 #ifdef DEBUG
 void esp8266_exception_handler_idle(void);
-#endif
 #endif

@@ -31,8 +31,6 @@ info = {
    ],
    'makefile' : [
      'DEFINES+=-DSAVE_ON_FLASH_MATH',
-     'DEFINES+=-DESPR_EXCEPTION_HANDLER', # emulate 8/16 bit flash/IRAM reads instead of rebooting
-     'DEFINES+=-DESPR_RODATA_IN_FLASH', # move const data (.rodata) to flash to save RAM, needs ESPR_EXCEPTION_HANDLER
      'DEFINES+=-DESPR_NO_LINE_NUMBERS',
      'DEFINES+=-DESPR_LIMIT_DATE_RANGE',
      'DEFINES+=-DNO_DUMP_HARDWARE_INITIALISATION', 
