@@ -38,7 +38,8 @@ info = {
 #     'TELNET',
 #     'FILESYSTEM',
      'BLUETOOTH',
-     'NEOPIXEL'
+     'NEOPIXEL',
+     'JIT'
    ],
    'makefile' : [
      'DEFINES+=-DBLUETOOTH_NAME_PREFIX="Espruino"',

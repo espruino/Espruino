@@ -62,7 +62,8 @@ info = {
      'TELNET',
      'NEOPIXEL',
      'FILESYSTEM',
-     'BLUETOOTH'
+     'BLUETOOTH',
+     'JIT'
    ],
    'makefile' : [
      'DEFINES+=-DESP_PLATFORM -DESP32=1',

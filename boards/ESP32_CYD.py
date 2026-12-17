@@ -72,7 +72,8 @@ info = {
 #     'NEOPIXEL',
      'FILESYSTEM',
      'BLUETOOTH',
-     'LCD_SPI_UNBUF'
+     'JIT',
+     'LCD_SPI_UNBUF',
    ],
    'makefile' : [
      'DEFINES+=-DESP_PLATFORM -DESP32=1',

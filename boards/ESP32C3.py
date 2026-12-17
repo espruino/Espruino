@@ -59,12 +59,13 @@ info = {
    'libraries' : [
      'ESP32',
      'NET',
-     'GRAPHICS',
+     'GRAPHICS',     
      'CRYPTO','SHA256','SHA512',
      'TLS',
 #     'TELNET',
      'FILESYSTEM',
      'BLUETOOTH',
+     'JIT'
 #     'NEOPIXEL'
    ],
    'makefile' : [
