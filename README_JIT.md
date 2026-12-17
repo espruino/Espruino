@@ -37,6 +37,12 @@ Performance:
 * Peephole optimisation for common issues (eg. removing `push r0, pop r0`) are now added
 * When a function is called we load up the address as a 32 bit literal each time. We could maybe have a constant pool or local stub functions?
 * Ints/bools/etc are now stored on the stack and converted when needed. This could allow us to keep some vars as ints, but control flow makes this hard
+* Comparisons, `+`, `-`, `&`, `|`, `^`, `<<` and `>>` between two values the JIT knows are ints are done with a single call to `_jsxIntOp`, without allocating JsVars
+* Comparing a JsVar with an int on the right (eg `i<10`, but not `10>i`) calls `_jsxCompareIntAndUnLock`, which doesn't allocate if the JsVar is an int
+
+Differences from the interpreter:
+
+* Integer overflow is ignored when the JIT knows both sides are ints: `+` and `-` wrap around at 32 bits rather than turning into a floating point number as they would in normal JS.
 
 
 ## Testing

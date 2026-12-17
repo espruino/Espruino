@@ -104,6 +104,35 @@ NO_INLINE JsVar *_jsxMathsOpSkipNamesAndUnLock(JsVar *a, JsVar *b, int op) {
   return r;
 }
 
+// Maths on two ints, for the ops __jsjBinaryExpression says are an 'isIntOp'. Integer overflow is ignored (see README_JIT.md)
+NO_INLINE JsVarInt _jsxIntOp(JsVarInt a, JsVarInt b, int op) {
+  if (op=='+') return (JsVarInt)((JsVarIntUnsigned)a + (JsVarIntUnsigned)b);
+  if (op=='-') return (JsVarInt)((JsVarIntUnsigned)a - (JsVarIntUnsigned)b);
+  if (op=='&') return a&b;
+  if (op=='|') return a|b;
+  if (op=='^') return a^b;
+  if (op==LEX_LSHIFT) return (JsVarInt)((JsVarIntUnsigned)a << (b&31));
+  if (op==LEX_RSHIFT) return a >> (b&31);
+  // Comparisons: work out <, > or ==, then invert for >=, <= and !=
+  bool r;
+  if (op=='<' || op==LEX_GEQUAL) r = a<b;
+  else if (op=='>' || op==LEX_LEQUAL) r = a>b;
+  else r = a==b; // LEX_EQUAL, LEX_TYPEEQUAL, LEX_NEQUAL, LEX_NTYPEEQUAL
+  if (op==LEX_GEQUAL || op==LEX_LEQUAL || op==LEX_NEQUAL || op==LEX_NTYPEEQUAL) r = !r;
+  return r;
+}
+
+// Compare a JsVar (which is unlocked) with an int, returning a bool
+NO_INLINE bool _jsxCompareIntAndUnLock(JsVar *a, JsVarInt b, int op) {
+  a = jsvSkipNameAndUnLock(a);
+  if (jsvIsInt(a)) {
+    JsVarInt ai = a->varData.integer;
+    jsvUnLock(a);
+    return _jsxIntOp(ai, b, op) != 0;
+  }
+  return jsvGetBoolAndUnLock(_jsxMathsOpSkipNamesAndUnLock(a, jsvNewFromInteger(b), op));
+}
+
 // Add a variable to the current scope (eg VAR statement), and return it
 NO_INLINE JsVar *_jsxAddVar(const char *name) {
   JsVar *scope = jspeiGetTopScope();
@@ -937,14 +966,33 @@ void __jsjBinaryExpression(unsigned int lastPrecedence) {
         }
         jsvUnLock2(av, bv);
       } else */if (jit->phase == JSJP_EMIT) {  // --------------------------------------------- NORMAL
+        // precedence 3..9 covers the ops _jsxIntOp handles (| ^ & == != < > <= >= << >> + -), apart from these two
+        bool isIntOp = precedence>=3 && precedence<=9 && op!=LEX_R_INSTANCEOF && op!=LEX_RSHIFTUNSIGNED;
+        bool isCompare = isIntOp && (precedence==6 || precedence==7);
         int regTmp = jsjcClaimFreeReg();
-        jsjPopAsVar(regTmp); // b -> rT
-        jsjPopAsVar(0); // a -> r0
-        jsjcMov(1, regTmp); // b -> r1 (converting r0 could have clobbered r1)
+        JsjValueType typeB = jsjcPop(regTmp); // b -> rT
+        bool intA = jsjcGetTopType()==JSJVT_INT, intB = typeB==JSJVT_INT;
+        if (intA && intB && isIntOp) {
+          jsjcPop(0); // a -> r0
+          jsjcMov(1, regTmp); // b -> r1
+          jsjcLiteral8(2, op);
+          jsjcCall(_jsxIntOp);
+          jsjcPush(0, isCompare ? JSJVT_BOOL : JSJVT_INT);
+        } else {
+          bool compareWithInt = isCompare && intB; // eg. i<10
+          if (!compareWithInt) jsjcConvertToJsVar(regTmp, typeB);
+          jsjPopAsVar(0); // a -> r0
+          jsjcMov(1, regTmp); // b -> r1 (converting r0 could have clobbered r1)
+          jsjcLiteral8(2, op);
+          if (compareWithInt) {
+            jsjcCall(_jsxCompareIntAndUnLock); // unlocks a
+            jsjcPush(0, JSJVT_BOOL);
+          } else {
+            jsjcCall(_jsxMathsOpSkipNamesAndUnLock); // unlocks arguments
+            jsjcPush(0, JSJVT_JSVAR_NO_NAME); // push result - a value, not a NAME
+          }
+        }
         jsjcReturnFreeReg(regTmp);
-        jsjcLiteral8(2, op);
-        jsjcCall(_jsxMathsOpSkipNamesAndUnLock); // unlocks arguments
-        jsjcPush(0, JSJVT_JSVAR_NO_NAME); // push result - a value, not a NAME
       }
     }
     precedence = jsjGetBinaryExpressionPrecedence(lex->tk);
