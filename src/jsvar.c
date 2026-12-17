@@ -88,27 +88,28 @@ void jsvSetRefs(JsVar *v, JsVarRefCounter refs) { v->varData.ref.refs = refs; }
 unsigned char jsvGetLocks(JsVar *v) { return (unsigned char)((v->flags>>JSV_LOCK_SHIFT) & JSV_LOCK_MAX); }
 
 // These defines take 'f' as 'v->flags&JSV_VARTYPEMASK
-#define JSV_IS_ROOT(f) (f)==JSV_ROOT
-#define JSV_IS_NULL(f) (f)==JSV_NULL
+#define JSV_IS_ROOT(f) ((f)==JSV_ROOT)
+#define JSV_IS_NULL(f) ((f)==JSV_NULL)
 #define JSV_IS_BOOL(f) ((f)==JSV_BOOLEAN || (f)==JSV_NAME_INT_BOOL)
 
 #ifndef ESPR_EMBED
-#define JSV_IS_PIN(f) (f)==JSV_PIN
+#define JSV_IS_PIN(f) ((f)==JSV_PIN)
 #else
 #define JSV_IS_PIN(f) false
 #endif
 
 #define JSV_IS_INT(f) ((f)==JSV_INTEGER || JSV_IS_PIN(f) || (f)==JSV_NAME_INT || (f)==JSV_NAME_INT_INT || (f)==JSV_NAME_INT_BOOL)
+#define JSV_IS_INTEGERISH(f) (JSV_IS_INT(f) || JSV_IS_BOOL(f) || JSV_IS_NULL(f)) ///< Can be converted to an integer without loss of precision
 #define JSV_IS_NUMERIC(f) ((f)>=_JSV_NUMERIC_START && (f)<=_JSV_NUMERIC_END)
 #define JSV_IS_STRING(f) ((f)>=_JSV_STRING_START && (f)<=_JSV_STRING_END)
 #define JSV_IS_STRING_EXT(f) ((f)>=JSV_STRING_EXT_0 && (f)<=JSV_STRING_EXT_MAX)
 #define JSV_IS_BASIC_STRING(f) ((f)>=JSV_STRING_0 && (f)<=JSV_STRING_MAX)
-#define JSV_IS_FLAT_STRING(f) (f)==JSV_FLAT_STRING
-#define JSV_IS_NATIVE_STRING(f) (f)==JSV_NATIVE_STRING
-#define JSV_IS_ARRAY(f) (f)==JSV_ARRAY
+#define JSV_IS_FLAT_STRING(f) ((f)==JSV_FLAT_STRING)
+#define JSV_IS_NATIVE_STRING(f) ((f)==JSV_NATIVE_STRING)
+#define JSV_IS_ARRAY(f) ((f)==JSV_ARRAY)
 #define JSV_IS_OBJECT(f) ((f)==JSV_OBJECT || (f)==JSV_ROOT)
 #define JSV_IS_FUNCTION(f) ((f)==JSV_FUNCTION || (f)==JSV_FUNCTION_RETURN || (f)==JSV_NATIVE_FUNCTION)
-#define JSV_IS_ARRAYBUFFER(f) (f)==JSV_ARRAYBUFFER
+#define JSV_IS_ARRAYBUFFER(f) ((f)==JSV_ARRAYBUFFER)
 #define JSV_IS_NAME(f) ((f)>=_JSV_NAME_START && (f)<=_JSV_NAME_END)
 #define JSV_IS_NAME_INT(f) (f==JSV_NAME_INT_INT || (f>=JSV_NAME_STRING_INT_0 && f<=JSV_NAME_STRING_INT_MAX))
 #define JSV_IS_NAME_WITH_VALUE(f) ((f)>=_JSV_NAME_WITH_VALUE_START && (f)<=_JSV_NAME_WITH_VALUE_END)
@@ -120,10 +121,10 @@ unsigned char jsvGetLocks(JsVar *v) { return (unsigned char)((v->flags>>JSV_LOCK
 #ifdef ESPR_NO_GET_SET
 #define JSV_IS_GETTER_OR_SETTER(f) false
 #else
-#define JSV_IS_GETTER_OR_SETTER(f) (f)==JSV_GET_SET
+#define JSV_IS_GETTER_OR_SETTER(f) ((f)==JSV_GET_SET)
 #endif
 #ifdef SPIFLASH_BASE
-#define JSV_IS_FLASH_STRING(f) (f)==JSV_FLASH_STRING
+#define JSV_IS_FLASH_STRING(f) ((f)==JSV_FLASH_STRING)
 #else
 #define JSV_IS_FLASH_STRING(f) false
 #endif
@@ -181,7 +182,7 @@ HOT_FUNCTION bool jsvIsIntegerish(const JsVar *v) {
   //return jsvIsInt(v) || jsvIsPin(v) || jsvIsBoolean(v) || jsvIsNull(v);
   if (!v) return false;
   char f = v->flags&JSV_VARTYPEMASK;
-  return JSV_IS_INT(f) || JSV_IS_PIN(f) || JSV_IS_BOOL(f) || JSV_IS_NULL(f);
+  return JSV_IS_INTEGERISH(f);
 }
 
 bool jsvIsIterable(const JsVar *v) {
@@ -3901,30 +3902,65 @@ bool jsvMathsOpTypeEqual(JsVar *a, JsVar *b) {
 }
 
 WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
+  // Get the types once (undefined is JSV_UNUSED, which matches none of the JSV_IS_ macros)
+  char fa = a ? (a->flags&JSV_VARTYPEMASK) : JSV_UNUSED;
+  char fb = b ? (b->flags&JSV_VARTYPEMASK) : JSV_UNUSED;
+  JsVarInt da, db;
+  // Fast path for the most common case: two simple ints (where === is the same as ==)
+  if (fa==JSV_INTEGER && fb==JSV_INTEGER) {
+    da = a->varData.integer;
+    db = b->varData.integer;
+    goto intMaths;
+  }
   // Type equality check
   if (op == LEX_TYPEEQUAL || op == LEX_NTYPEEQUAL) {
     bool eql = jsvMathsOpTypeEqual(a,b);
-    if (op == LEX_TYPEEQUAL)
-      return jsvNewFromBool(eql);
-    else
-      return jsvNewFromBool(!eql);
+    return jsvNewFromBool(eql == (op == LEX_TYPEEQUAL));
   }
 
   bool needsInt = op=='&' || op=='|' || op=='^' || op==LEX_LSHIFT || op==LEX_RSHIFT || op==LEX_RSHIFTUNSIGNED;
   bool needsNumeric = needsInt || op=='*' || op=='/' || op=='%' || op=='-';
   bool isCompare = op==LEX_EQUAL || op==LEX_NEQUAL || op=='<' || op==LEX_LEQUAL || op=='>'|| op==LEX_GEQUAL;
   if (isCompare) {
-    if (jsvIsNumeric(a) && jsvIsString(b)) {
+    if (JSV_IS_STRING(fb) && JSV_IS_NUMERIC(fa)) {
       needsNumeric = true;
-      needsInt = jsvIsIntegerish(a) && jsvIsStringNumericInt(b, false);
-    } else if (jsvIsNumeric(b) && jsvIsString(a)) {
+      needsInt = JSV_IS_INTEGERISH(fa) && jsvIsStringNumericInt(b, false);
+    } else if (JSV_IS_STRING(fa) && JSV_IS_NUMERIC(fb)) {
       needsNumeric = true;
-      needsInt = jsvIsIntegerish(b) && jsvIsStringNumericInt(a, false);
+      needsInt = JSV_IS_INTEGERISH(fb) && jsvIsStringNumericInt(a, false);
     }
   }
 
   // do maths...
-  if (jsvIsUndefined(a) && jsvIsUndefined(b)) {
+  if (needsInt || (JSV_IS_INTEGERISH(fa) && JSV_IS_INTEGERISH(fb))) {
+    // use ints (the most common case, so check it first). int+undefined is handled as a double below
+    da = jsvGetInteger(a);
+    db = jsvGetInteger(b);
+intMaths:
+    switch (op) {
+    case '+': return jsvNewFromLongInteger((long long)da + (long long)db);
+    case '-': return jsvNewFromLongInteger((long long)da - (long long)db);
+    case '*': return jsvNewFromLongInteger((long long)da * (long long)db);
+    case '/': return jsvNewFromFloat((JsVarFloat)da/(JsVarFloat)db);
+    case '&': return jsvNewFromInteger(da&db);
+    case '|': return jsvNewFromInteger(da|db);
+    case '^': return jsvNewFromInteger(da^db);
+    case '%': if (db<0) db=-db; // fix SIGFPE
+              return db ? jsvNewFromInteger(da%db) : jsvNewFromFloat(NAN);
+    case LEX_LSHIFT: return jsvNewFromInteger(da << db);
+    case LEX_RSHIFT: return jsvNewFromInteger(da >> db);
+    case LEX_RSHIFTUNSIGNED: return jsvNewFromLongInteger(((JsVarIntUnsigned)da) >> db);
+    case LEX_TYPEEQUAL: // only for two simple ints - see fast path above
+    case LEX_NTYPEEQUAL:
+    case LEX_EQUAL:
+    case LEX_NEQUAL:    return jsvNewFromBool((da==db && JSV_IS_NULL(fa)==JSV_IS_NULL(fb)) == (op==LEX_EQUAL || op==LEX_TYPEEQUAL)); // null!=0
+    case '<':           return jsvNewFromBool(da<db);
+    case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
+    case '>':           return jsvNewFromBool(da>db);
+    case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
+    default: return jsvMathsOpError(op, "Integer");
+    }
+  } else if (!a && !b) { // both undefined
     if (op == LEX_EQUAL)
       return jsvNewFromBool(true);
     else if (op == LEX_NEQUAL)
@@ -3932,64 +3968,35 @@ WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
     else
       return 0; // undefined
   } else if (needsNumeric ||
-      ((jsvIsNumeric(a) || jsvIsUndefined(a) || jsvIsNull(a)) &&
-          (jsvIsNumeric(b) || jsvIsUndefined(b) || jsvIsNull(b)))) {
-    if (needsInt || (jsvIsIntegerish(a) && jsvIsIntegerish(b))) {
-      // note that int+undefined should be handled as a double
-      // use ints
-      JsVarInt da = jsvGetInteger(a);
-      JsVarInt db = jsvGetInteger(b);
-      switch (op) {
-      case '+': return jsvNewFromLongInteger((long long)da + (long long)db);
-      case '-': return jsvNewFromLongInteger((long long)da - (long long)db);
-      case '*': return jsvNewFromLongInteger((long long)da * (long long)db);
-      case '/': return jsvNewFromFloat((JsVarFloat)da/(JsVarFloat)db);
-      case '&': return jsvNewFromInteger(da&db);
-      case '|': return jsvNewFromInteger(da|db);
-      case '^': return jsvNewFromInteger(da^db);
-      case '%': if (db<0) db=-db; // fix SIGFPE
-                return db ? jsvNewFromInteger(da%db) : jsvNewFromFloat(NAN);
-      case LEX_LSHIFT: return jsvNewFromInteger(da << db);
-      case LEX_RSHIFT: return jsvNewFromInteger(da >> db);
-      case LEX_RSHIFTUNSIGNED: return jsvNewFromLongInteger(((JsVarIntUnsigned)da) >> db);
-      case LEX_EQUAL:     return jsvNewFromBool(da==db && jsvIsNull(a)==jsvIsNull(b));
-      case LEX_NEQUAL:    return jsvNewFromBool(da!=db || jsvIsNull(a)!=jsvIsNull(b));
-      case '<':           return jsvNewFromBool(da<db);
-      case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
-      case '>':           return jsvNewFromBool(da>db);
-      case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
-      default: return jsvMathsOpError(op, "Integer");
-      }
-    } else {
-      // use doubles
-      JsVarFloat da = jsvGetFloat(a);
-      JsVarFloat db = jsvGetFloat(b);
-      switch (op) {
-      case '+': return jsvNewFromFloat(da+db);
-      case '-': return jsvNewFromFloat(da-db);
-      case '*': return jsvNewFromFloat(da*db);
-      case '/': return jsvNewFromFloat(da/db);
-      case '%': return jsvNewFromFloat(jswrap_math_mod(da, db));
-      case LEX_EQUAL:
-      case LEX_NEQUAL:  { bool equal = da==db && jsvIsNull(a)==jsvIsNull(b);
-      if ((jsvIsNull(a) && jsvIsUndefined(b)) ||
-          (jsvIsNull(b) && jsvIsUndefined(a))) equal = true; // JS quirk :)
-      return jsvNewFromBool((op==LEX_EQUAL) ? equal : ((bool)!equal));
-      }
-      case '<':           return jsvNewFromBool(da<db);
-      case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
-      case '>':           return jsvNewFromBool(da>db);
-      case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
-      default: return jsvMathsOpError(op, "Double");
-      }
+      ((JSV_IS_NUMERIC(fa) || !a || JSV_IS_NULL(fa)) &&
+          (JSV_IS_NUMERIC(fb) || !b || JSV_IS_NULL(fb)))) {
+    // use doubles
+    JsVarFloat da = jsvGetFloat(a);
+    JsVarFloat db = jsvGetFloat(b);
+    switch (op) {
+    case '+': return jsvNewFromFloat(da+db);
+    case '-': return jsvNewFromFloat(da-db);
+    case '*': return jsvNewFromFloat(da*db);
+    case '/': return jsvNewFromFloat(da/db);
+    case '%': return jsvNewFromFloat(jswrap_math_mod(da, db));
+    case LEX_EQUAL:
+    case LEX_NEQUAL:  { // null==undefined (JS quirk :) but null!=0
+      bool equal = (JSV_IS_NULL(fa)==JSV_IS_NULL(fb)) ? da==db : (!a || !b);
+      return jsvNewFromBool(equal == (op==LEX_EQUAL));
     }
-  } else if ((jsvIsArray(a) || jsvIsObject(a) || jsvIsFunction(a) ||
-      jsvIsArray(b) || jsvIsObject(b) || jsvIsFunction(b)) &&
-      jsvIsArray(a)==jsvIsArray(b) && // Fix #283 - convert to string and test if only one is an array
+    case '<':           return jsvNewFromBool(da<db);
+    case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
+    case '>':           return jsvNewFromBool(da>db);
+    case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
+    default: return jsvMathsOpError(op, "Double");
+    }
+  } else if ((JSV_IS_ARRAY(fa) || JSV_IS_OBJECT(fa) || JSV_IS_FUNCTION(fa) ||
+      JSV_IS_ARRAY(fb) || JSV_IS_OBJECT(fb) || JSV_IS_FUNCTION(fb)) &&
+      JSV_IS_ARRAY(fa)==JSV_IS_ARRAY(fb) && // Fix #283 - convert to string and test if only one is an array
       (op == LEX_EQUAL || op==LEX_NEQUAL)) {
     bool equal = a==b;
 
-    if (jsvIsNativeFunction(a) || jsvIsNativeFunction(b)) {
+    if (fa==JSV_NATIVE_FUNCTION || fb==JSV_NATIVE_FUNCTION) {
       // even if one is not native, the contents will be different
       equal = a && b &&
           a->varData.native.ptr == b->varData.native.ptr &&
@@ -4001,7 +4008,7 @@ WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
     switch (op) {
     case LEX_EQUAL:  return jsvNewFromBool(equal);
     case LEX_NEQUAL: return jsvNewFromBool(!equal);
-    default: return jsvMathsOpError(op, jsvIsArray(a)?"Array":"Object");
+    default: return jsvMathsOpError(op, JSV_IS_ARRAY(fa)?"Array":"Object");
     }
   } else {
     JsVar *da = jsvAsString(a);
