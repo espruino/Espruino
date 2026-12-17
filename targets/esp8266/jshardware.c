@@ -208,10 +208,10 @@ void jshSoftInit() {
 /**
  * Handle whatever needs to be done in the idle loop when there's nothing to do.
  *
- * Reports loads emulated by the LoadStoreError handler (if enabled).
+ * Reports loads emulated by the LoadStoreError handler (DEBUG builds).
  */
 void jshIdle() {
-#if defined(ESPR_EXCEPTION_HANDLER) && defined(DEBUG)
+#ifdef DEBUG
   esp8266_exception_handler_idle();
 #endif
 }

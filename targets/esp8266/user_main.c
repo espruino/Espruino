@@ -252,9 +252,7 @@ static void initDone() {
 #ifdef DEBUG
    extern void gdbstub_init();
    gdbstub_init();
-#ifdef ESPR_EXCEPTION_HANDLER
    esp8266_exception_handler_init(); // gdbstub replaced it, chain to gdbstub
-#endif
 #endif
 
   // Discard any junk data in the input as this is a boot.
@@ -328,6 +326,9 @@ void user_rf_pre_init() {
  *   B : rf init data
  *   C : sdk parameters
 */
+// no lookup table for this switch: it runs before user_init(), before the exception handler is installed,
+// and const data is in flash, so a 16 bit read from a table would crash (LoadStoreError)
+__attribute__((optimize("no-tree-switch-conversion")))
 uint32 user_rf_cal_sector_set(void) {
   uint32_t rf_cal_sec = 0;
   switch (system_get_flash_size_map()) {
@@ -353,7 +354,6 @@ uint32 user_rf_cal_sector_set(void) {
   return rf_cal_sec;
 }
 
-#ifdef ESPR_EXCEPTION_HANDLER
 /* LoadStoreError (EXCCAUSE 3) is raised for 8/16 bit loads from IRAM or
  * memory-mapped flash (0x40000000..0x402FFFFF). Instead of skipping the
  * instruction we emulate L8UI/L16UI/L16SI with an aligned 32 bit read and
@@ -433,17 +433,14 @@ void esp8266_exception_handler_idle(void) {
   }
 }
 #endif // DEBUG
-#endif // ESPR_EXCEPTION_HANDLER
 
 /**
  * The main entry point in an ESP8266 application.
  * It is where the logic of ESP8266 starts.
  */
 void user_init() {
-#ifdef ESPR_EXCEPTION_HANDLER
   // EXCCAUSE_UNALIGNED (9) is not handled: unaligned 32 bit accesses are bugs
   esp8266_exception_handler_init();
-#endif
   system_timer_reinit(); // use microsecond os_timer_*
 
   user_uart_init();
