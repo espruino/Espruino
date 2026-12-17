@@ -3901,30 +3901,62 @@ bool jsvMathsOpTypeEqual(JsVar *a, JsVar *b) {
 }
 
 WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
+  JsVarInt da, db;
+  // Fast path for the most common case: two simple ints (where === is the same as ==)
+  if (jsvIsSimpleInt(a) && jsvIsSimpleInt(b)) {
+    da = a->varData.integer;
+    db = b->varData.integer;
+    goto intMaths;
+  }
   // Type equality check
   if (op == LEX_TYPEEQUAL || op == LEX_NTYPEEQUAL) {
     bool eql = jsvMathsOpTypeEqual(a,b);
-    if (op == LEX_TYPEEQUAL)
-      return jsvNewFromBool(eql);
-    else
-      return jsvNewFromBool(!eql);
+    return jsvNewFromBool(eql == (op == LEX_TYPEEQUAL));
   }
 
   bool needsInt = op=='&' || op=='|' || op=='^' || op==LEX_LSHIFT || op==LEX_RSHIFT || op==LEX_RSHIFTUNSIGNED;
   bool needsNumeric = needsInt || op=='*' || op=='/' || op=='%' || op=='-';
   bool isCompare = op==LEX_EQUAL || op==LEX_NEQUAL || op=='<' || op==LEX_LEQUAL || op=='>'|| op==LEX_GEQUAL;
   if (isCompare) {
-    if (jsvIsNumeric(a) && jsvIsString(b)) {
+    if (jsvIsString(b) && jsvIsNumeric(a)) {
       needsNumeric = true;
       needsInt = jsvIsIntegerish(a) && jsvIsStringNumericInt(b, false);
-    } else if (jsvIsNumeric(b) && jsvIsString(a)) {
+    } else if (jsvIsString(a) && jsvIsNumeric(b)) {
       needsNumeric = true;
       needsInt = jsvIsIntegerish(b) && jsvIsStringNumericInt(a, false);
     }
   }
 
   // do maths...
-  if (jsvIsUndefined(a) && jsvIsUndefined(b)) {
+  if (needsInt || (jsvIsIntegerish(a) && jsvIsIntegerish(b))) {
+    // use ints (the most common case, so check it first). int+undefined is handled as a double below
+    da = jsvGetInteger(a);
+    db = jsvGetInteger(b);
+intMaths:
+    switch (op) {
+    case '+': return jsvNewFromLongInteger((long long)da + (long long)db);
+    case '-': return jsvNewFromLongInteger((long long)da - (long long)db);
+    case '*': return jsvNewFromLongInteger((long long)da * (long long)db);
+    case '/': return jsvNewFromFloat((JsVarFloat)da/(JsVarFloat)db);
+    case '&': return jsvNewFromInteger(da&db);
+    case '|': return jsvNewFromInteger(da|db);
+    case '^': return jsvNewFromInteger(da^db);
+    case '%': if (db<0) db=-db; // fix SIGFPE
+              return db ? jsvNewFromInteger(da%db) : jsvNewFromFloat(NAN);
+    case LEX_LSHIFT: return jsvNewFromInteger(da << db);
+    case LEX_RSHIFT: return jsvNewFromInteger(da >> db);
+    case LEX_RSHIFTUNSIGNED: return jsvNewFromLongInteger(((JsVarIntUnsigned)da) >> db);
+    case LEX_TYPEEQUAL: // only for two simple ints - see fast path above
+    case LEX_NTYPEEQUAL:
+    case LEX_EQUAL:
+    case LEX_NEQUAL:    return jsvNewFromBool((da==db && jsvIsNull(a)==jsvIsNull(b)) == (op==LEX_EQUAL || op==LEX_TYPEEQUAL)); // null!=0
+    case '<':           return jsvNewFromBool(da<db);
+    case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
+    case '>':           return jsvNewFromBool(da>db);
+    case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
+    default: return jsvMathsOpError(op, "Integer");
+    }
+  } else if (jsvIsUndefined(a) && jsvIsUndefined(b)) {
     if (op == LEX_EQUAL)
       return jsvNewFromBool(true);
     else if (op == LEX_NEQUAL)
@@ -3934,54 +3966,25 @@ WARM_FUNCTION JsVar *jsvMathsOp(JsVar *a, JsVar *b, int op) {
   } else if (needsNumeric ||
       ((jsvIsNumeric(a) || jsvIsUndefined(a) || jsvIsNull(a)) &&
           (jsvIsNumeric(b) || jsvIsUndefined(b) || jsvIsNull(b)))) {
-    if (needsInt || (jsvIsIntegerish(a) && jsvIsIntegerish(b))) {
-      // note that int+undefined should be handled as a double
-      // use ints
-      JsVarInt da = jsvGetInteger(a);
-      JsVarInt db = jsvGetInteger(b);
-      switch (op) {
-      case '+': return jsvNewFromLongInteger((long long)da + (long long)db);
-      case '-': return jsvNewFromLongInteger((long long)da - (long long)db);
-      case '*': return jsvNewFromLongInteger((long long)da * (long long)db);
-      case '/': return jsvNewFromFloat((JsVarFloat)da/(JsVarFloat)db);
-      case '&': return jsvNewFromInteger(da&db);
-      case '|': return jsvNewFromInteger(da|db);
-      case '^': return jsvNewFromInteger(da^db);
-      case '%': if (db<0) db=-db; // fix SIGFPE
-                return db ? jsvNewFromInteger(da%db) : jsvNewFromFloat(NAN);
-      case LEX_LSHIFT: return jsvNewFromInteger(da << db);
-      case LEX_RSHIFT: return jsvNewFromInteger(da >> db);
-      case LEX_RSHIFTUNSIGNED: return jsvNewFromLongInteger(((JsVarIntUnsigned)da) >> db);
-      case LEX_EQUAL:     return jsvNewFromBool(da==db && jsvIsNull(a)==jsvIsNull(b));
-      case LEX_NEQUAL:    return jsvNewFromBool(da!=db || jsvIsNull(a)!=jsvIsNull(b));
-      case '<':           return jsvNewFromBool(da<db);
-      case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
-      case '>':           return jsvNewFromBool(da>db);
-      case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
-      default: return jsvMathsOpError(op, "Integer");
-      }
-    } else {
-      // use doubles
-      JsVarFloat da = jsvGetFloat(a);
-      JsVarFloat db = jsvGetFloat(b);
-      switch (op) {
-      case '+': return jsvNewFromFloat(da+db);
-      case '-': return jsvNewFromFloat(da-db);
-      case '*': return jsvNewFromFloat(da*db);
-      case '/': return jsvNewFromFloat(da/db);
-      case '%': return jsvNewFromFloat(jswrap_math_mod(da, db));
-      case LEX_EQUAL:
-      case LEX_NEQUAL:  { bool equal = da==db && jsvIsNull(a)==jsvIsNull(b);
-      if ((jsvIsNull(a) && jsvIsUndefined(b)) ||
-          (jsvIsNull(b) && jsvIsUndefined(a))) equal = true; // JS quirk :)
-      return jsvNewFromBool((op==LEX_EQUAL) ? equal : ((bool)!equal));
-      }
-      case '<':           return jsvNewFromBool(da<db);
-      case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
-      case '>':           return jsvNewFromBool(da>db);
-      case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
-      default: return jsvMathsOpError(op, "Double");
-      }
+    // use doubles
+    JsVarFloat da = jsvGetFloat(a);
+    JsVarFloat db = jsvGetFloat(b);
+    switch (op) {
+    case '+': return jsvNewFromFloat(da+db);
+    case '-': return jsvNewFromFloat(da-db);
+    case '*': return jsvNewFromFloat(da*db);
+    case '/': return jsvNewFromFloat(da/db);
+    case '%': return jsvNewFromFloat(jswrap_math_mod(da, db));
+    case LEX_EQUAL:
+    case LEX_NEQUAL:  { // null==undefined (JS quirk :) but null!=0
+      bool equal = (jsvIsNull(a)==jsvIsNull(b)) ? da==db : (!a || !b);
+      return jsvNewFromBool(equal == (op==LEX_EQUAL));
+    }
+    case '<':           return jsvNewFromBool(da<db);
+    case LEX_LEQUAL:    return jsvNewFromBool(da<=db);
+    case '>':           return jsvNewFromBool(da>db);
+    case LEX_GEQUAL:    return jsvNewFromBool(da>=db);
+    default: return jsvMathsOpError(op, "Double");
     }
   } else if ((jsvIsArray(a) || jsvIsObject(a) || jsvIsFunction(a) ||
       jsvIsArray(b) || jsvIsObject(b) || jsvIsFunction(b)) &&
