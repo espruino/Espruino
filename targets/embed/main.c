@@ -29,12 +29,7 @@ bool jshIsInInterrupt() { return false; }
 void jsiConsolePrintf(const char *fmt, ...) {
   va_list argp;
   va_start(argp, fmt);
-#ifdef USE_FLASH_MEMORY
-  // TODO
-  assert(0);
-#else
   vcbprintf(vcbprintf_callback_jsiConsolePrintString,0, fmt, argp);
-#endif
   va_end(argp);
 }
 void jsiConsolePrintStringVar(JsVar *v) {

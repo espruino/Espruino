@@ -232,7 +232,7 @@ def codeOutSymbolTable(builtin):
                  for sym, offset in zip(listSymbols, offsets)]
   builtin["symbolTableBase"] = base
   builtin["symbolTableCount"] = str(len(listSymbols));
-  codeOut("static const JswSymPtr jswSymbols_"+codeName+"[] FLASH_SECT = {\n  "+",\n  ".join(listSymbols)+"\n};");
+  codeOut("static const JswSymPtr jswSymbols_"+codeName+"[] = {\n  "+",\n  ".join(listSymbols)+"\n};");
 
 #================== to remove JS-definitions given by blacklist==============
 def delete_by_indices(lst, indices):
@@ -504,11 +504,6 @@ codeOut('// --------------------------------------------------------------------
 codeOut('');
 codeOut('');
 
-# For the ESP8266 we want to put the structures into flash, we need a fresh section 'cause the
-# .irom.literal section used elsewhere has different readability attributes, sigh
-codeOut("#ifdef ESP8266\n#define FLASH_SECT __attribute__((section(\".irom.literal2\"))) __attribute__((aligned(4)))");
-codeOut("#else\n#define FLASH_SECT\n#endif\n");
-
 for parent in prototypeGetters:
   codeOut("static JsVar *"+prototypeGetters[parent]+"() {")
   codeOut("  return jspFindPrototypeFor(\""+parent+"\");")
@@ -558,12 +553,12 @@ def builtinObjectNameRef(name):
 # C type big enough to store an offset to a name
 builtinObjectNameOffsetType = "unsigned char" if builtinObjectNamesLength<256 else "unsigned short"
 
-# output the strings, possibly with __attribute__ to put them into flash
+# output the strings
 # NUL -> \0 escape (or \000 if followed by a digit, so the escape isn't extended)
-codeOut("FLASH_STR(jswSymbolNames, \"" + re.sub(r'\0(?=[0-7])', r'\\000', symbolNames).replace("\0", "\\0") + "\");")
+codeOut("static const char jswSymbolNames[] = \"" + re.sub(r'\0(?=[0-7])', r'\\000', symbolNames).replace("\0", "\\0") + "\";")
 codeOut('');
 # output the symbol table array referencing the above strings
-codeOut('const JswSymList jswSymbolTables[] FLASH_SECT = {');
+codeOut('const JswSymList jswSymbolTables[] = {');
 for name in symbolTables:
   builtin = symbolTables[name]
   codeOut("  {"+", ".join(["jswSymbols_"+builtin["codeName"], "&jswSymbolNames["+str(builtin["symbolTableBase"])+"]", builtin["symbolTableCount"]])+"}, // "+str(builtin["index"])+": "+name);

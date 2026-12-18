@@ -50,15 +50,6 @@ combined: $(ESP_COMBINED)
 # generate partially linked .o with all Esprunio source files linked
 $(PARTIAL): $(OBJS) $(LINKER_FILE)
 	@echo LD $@
-ifdef USE_CRYPTO
-	$(Q)$(OBJCOPY) --rename-section .rodata=.irom0.text $(OBJDIR)/libs/crypto/mbedtls/library/sha1.o
-ifdef USE_SHA256
-	$(Q)$(OBJCOPY) --rename-section .rodata=.irom0.text $(OBJDIR)/libs/crypto/mbedtls/library/sha256.o
-endif
-ifdef USE_SHA512
-	$(Q)$(OBJCOPY) --rename-section .rodata=.irom0.text $(OBJDIR)/libs/crypto/mbedtls/library/sha512.o
-endif
-endif
 	$(Q)$(LD) $(OPTIMIZEFLAGS) -nostdlib -Wl,--no-check-sections -Wl,-static -r -o $@ $(OBJS)
 	$(Q)$(OBJCOPY) $(LD_RENAME) $@
 # move all Espruino const data (.rodata*) to flash to save RAM - 8/16 bit reads from flash are emulated by the LoadStoreError handler in user_main.c

@@ -63,10 +63,10 @@ typedef enum {
 // number of bits needed for each argument bit
 #define JSWAT_BITS GET_BIT_NUMBER(JSWAT_MASK+1)
 
-#ifndef USE_FLASH_MEMORY
+#ifndef ESP8266
 #define PACKED_JSW_SYM PACKED_FLAGS
 #else
-// On the esp8266 we put the JswSym* structures into flash and thus must make word-sized aligned
+// On the esp8266 the JswSym* structures are in flash and thus must be read with word-sized aligned
 // reads. Telling the compiler to pack the structs defeats that, so we have to take it out.
 #define PACKED_JSW_SYM
 #endif

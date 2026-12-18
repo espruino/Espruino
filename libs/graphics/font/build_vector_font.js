@@ -444,13 +444,13 @@ const uint8_t vfLastChar = ${lastChar};
 #define VF_SCALE 16
 #define VF_OFFSET_Y (-2)
 #define VF_CHAR_SPACING 1
-static const uint8_t vfPolyVerts[] IN_FLASH_MEMORY = {
+static const uint8_t vfPolyVerts[] = {
   ${uniquePolys.map(p => p.join(",")).join(",\n  ")}
 };
-static const uint8_t vfPolyLengths[] IN_FLASH_MEMORY = {
+static const uint8_t vfPolyLengths[] = {
   ${uniquePolys.map(p => p.length).join(",")}
 };
-static const uint8_t vfCharPolys[] IN_FLASH_MEMORY = {
+static const uint8_t vfCharPolys[] = {
   ${
     range(firstChar, lastChar)
       .map(c => charPolyIndices[c])
@@ -459,7 +459,7 @@ static const uint8_t vfCharPolys[] IN_FLASH_MEMORY = {
       .join(",\n  ")
   }
 };
-static const uint8_t vfCharLengths[] IN_FLASH_MEMORY = {
+static const uint8_t vfCharLengths[] = {
   ${
     range(firstChar, lastChar)
       .map(c => charPolyIndices[c] ? charPolyIndices[c].length : 0)

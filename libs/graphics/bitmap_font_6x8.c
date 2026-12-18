@@ -56,7 +56,7 @@
 // With tweaks from Gordon Williams to get into 8 line height
 
 #define LCD_FONT_6X8_CHARS 223 // also 4 extra>255 that we don't have right now
-const uint32_t LCD_FONT_6X8[] IN_FLASH_MEMORY = { // from 33 up...
+const uint32_t LCD_FONT_6X8[] = { // from 33 up...
 // 33 - 38 
     PACK_6_TO_32( _____ , _X_X_ , _____ , __X__ , XX__X , __X__ ),
     PACK_6_TO_32( __X__ , _X_X_ , _X_X_ , _XXX_ , XX_X_ , _X_X_ ),

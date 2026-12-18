@@ -69,28 +69,12 @@
 
 #if defined(ESP8266)
 
-// Use this in #ifdef to select flash/non-flash code
-#define USE_FLASH_MEMORY
-
-// For the esp8266 we need the posibility to store arrays in flash, because mem is so small
-#define IN_FLASH_MEMORY   __attribute__((section(".irom.literal"))) __attribute__((aligned(4)))
-
-/** Place constant strings into flash when we can in order to save RAM space. Strings in flash
-    must be accessed with word reads on aligned boundaries, so we'll have to copy them before
-    regular use. */
-#define FLASH_STR(name, x) static const char name[] IN_FLASH_MEMORY = x
+/* On ESP8266 const data is in flash, which must be read with aligned 32 bit reads. Other reads
+   are emulated by the LoadStoreError handler (see targets/esp8266/user_main.c), but that is slow,
+   so these are used where flash is read a lot (symbol tables, code executed from flash). */
 
 /** FLASH_STRCMP compares a string in RAM with a string in FLASH (2nd arg) */
 #define FLASH_STRCMP flash_strcmp
-
-/// Get the length of a string in flash
-size_t flash_strlen(const char *str);
-
-/// Copy a string from flash to RAM
-char *flash_strncpy(char *dest, const char *source, size_t cap);
-
-/// memcopy a byte from flash to RAM
-unsigned char *flash_memcpy(unsigned char *dest, const unsigned char *source, size_t cap);
 
 /// Compare a string in memory with a string in flash
 int flash_strcmp(const char *mem, const char *flash);
@@ -104,13 +88,6 @@ int flash_strcmp(const char *mem, const char *flash);
 #define READ_FLASH_UINT16(ptr) (READ_FLASH_UINT8(ptr) | (READ_FLASH_UINT8(((char*)ptr)+1)<<8) )
 
 #else
-
-#undef USE_FLASH_MEMORY
-
-// On non-ESP8266, const stuff goes in flash memory anyway
-#define IN_FLASH_MEMORY
-
-#define FLASH_STR(name, x) static const char name[] = x
 
 /** Read a uint8_t from this pointer, which could be in RAM or Flash.
     On ARM this is just a standard read, it's different on ESP8266 */
@@ -369,13 +346,7 @@ typedef int64_t JsSysTime;
 
 #ifndef assert
 #if !defined(NO_ASSERT)
- #ifdef USE_FLASH_MEMORY
-   // Place assert strings into flash to save RAM
-   #define assert(X) do { \
-     FLASH_STR(flash_X, __STRING(X)); \
-     if (!(X)) jsAssertFail(__FILE__,__LINE__,flash_X); \
-   } while(0)
- #elif defined(__STRING)
+ #if defined(__STRING)
    // Normal assert with string in RAM
    #define assert(X) do { if (!(X)) jsAssertFail(__FILE__,__LINE__,__STRING(X)); } while(0)
  #else
@@ -529,38 +500,11 @@ void jsAssertFail(const char *file, int line, const char *expr);
   #define jsDebug(dbg_type, format, ...) do { } while(0)
 #endif
 
-#ifndef USE_FLASH_MEMORY
-// Normal functions thet place format string in ram
 void jsExceptionHere(JsExceptionType type, const char *fmt, ...);
 void jsError(const char *fmt, ...);
 void jsWarn(const char *fmt, ...);
-#else
-// Special jsError and jsWarn functions that place the format string into flash to save RAM
-#define jsExceptionHere(type, fmt, ...) do { \
-    FLASH_STR(flash_str, fmt); \
-    jsExceptionHere_flash(type, flash_str, ##__VA_ARGS__); \
-  } while(0)
-void jsExceptionHere_flash(JsExceptionType type, const char *fmt, ...);
-
-#define jsError(fmt, ...) do { \
-    FLASH_STR(flash_str, fmt); \
-    jsError_flash(flash_str, ##__VA_ARGS__); \
-  } while(0)
-void jsError_flash(const char *fmt, ...);
-
-#define jsWarn(fmt, ...) do { \
-    FLASH_STR(flash_str, fmt); \
-    jsWarn_flash(flash_str, ##__VA_ARGS__); \
-  } while(0)
-void jsWarn_flash(const char *fmt, ...);
-#endif
-#ifndef USE_FLASH_MEMORY
 /// Same as jsExceptionHere(type, "Expecting %s, got %t", expecting, var) - but shares the common text to save flash
 void jsExceptionExpecting(JsExceptionType type, const char *expecting, JsVar *var);
-#else
-// When strings are in flash, join the strings so the whole message stays in flash and doesn't use RAM. 'expecting' must be a literal
-#define jsExceptionExpecting(type, expecting, var) jsExceptionHere(type, "Expecting " expecting ", got %t", var)
-#endif
 
 // ------------
 /// Error flags for internal errors - update jswrap_espruino_getErrorFlags if you add to this
