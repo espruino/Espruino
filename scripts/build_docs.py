@@ -208,10 +208,11 @@ def insert_mdn_link(jsondata):
         connection =  http.request('GET', url)
         code = connection.status
         connection.close()
-      except urllib3.HTTPError(e):
-        code = e.status
+      except urllib3.exceptions.HTTPError as e:
+        print("WARNING: Couldn't check URL "+url+": "+str(e))
+        code = None # no response - don't cache the URL as invalid
       if code==200: valid_mdn_urls['valid'].append(url)
-      else: valid_mdn_urls['invalid'].append(url)
+      elif code is not None: valid_mdn_urls['invalid'].append(url)
     if code==200:
       html("<p><a href=\""+url+"\">View MDN documentation</a></p>")
 

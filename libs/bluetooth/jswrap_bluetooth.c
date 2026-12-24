@@ -1346,7 +1346,7 @@ Change the data that Espruino advertises. By default Espruino advertises:
 
 
 Data can be of the form `{ UUID : data_as_byte_array }`. The UUID should be a
-[Bluetooth Service ID](https://developer.bluetooth.org/gatt/services/Pages/ServicesHome.aspx).
+[Bluetooth Service ID](https://www.bluetooth.com/specifications/assigned-numbers/).
 
 For example to return battery level at 95%, do:
 
