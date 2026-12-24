@@ -207,7 +207,7 @@ void jswrap_io_poke(JsVarInt addr, JsVar *data, int wordSize) {
   "name" : "analogRead",
   "generate" : "jshPinAnalog",
   "params" : [
-    ["pin","pin",["The pin to use","You can find out which pins to use by looking at [your board's reference page](#boards) and searching for pins with the `ADC` markers."]]
+    ["pin","pin",["The pin to use","You can find out which pins to use by looking at [your board's reference page](/Reference#hardware) and searching for pins with the `ADC` markers."]]
   ],
   "return" : ["float","The analog value of the `Pin` between 0(GND) and 1(VCC). See below."]
 }
@@ -240,7 +240,7 @@ print("Voltage is", analogRead(A5) * E.getAnalogVRef());
   "name" : "analogWrite",
   "generate" : "jswrap_io_analogWrite",
   "params" : [
-    ["pin","pin",["The pin to use","You can find out which pins to use by looking at [your board's reference page](#boards) and searching for pins with the `PWM` or `DAC` markers."]],
+    ["pin","pin",["The pin to use","You can find out which pins to use by looking at [your board's reference page](/Reference#hardware) and searching for pins with the `PWM` or `DAC` markers."]],
     ["value","float","A value between 0 and 1"],
     ["options","JsVar",["An object containing options for analog output - see below"]]
   ],

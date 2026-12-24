@@ -46,7 +46,7 @@ If you want to access arrays of differing types of data you may also find
 This is the built-in JavaScript class that is the prototype for:
 
 * [Uint8Array](/Reference#Uint8Array)
-* [UintClamped8Array](/Reference#UintClamped8Array)
+* [Uint8ClampedArray](/Reference#Uint8ClampedArray)
 * [Int8Array](/Reference#Int8Array)
 * [Uint16Array](/Reference#Uint16Array)
 * [Int16Array](/Reference#Int16Array)

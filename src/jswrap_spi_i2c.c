@@ -106,7 +106,7 @@ However if one or more is specified then the unspecified pins will not be set
 up.
 
 You can find out which pins to use by looking at [your board's reference
-page](#boards) and searching for pins with the `SPI` marker. Some boards such as
+page](/Reference#hardware) and searching for pins with the `SPI` marker. Some boards such as
 those based on `nRF52` chips can have SPI on any pins, so don't have specific
 markings.
 
@@ -585,7 +585,7 @@ The third I2C port
   "name" : "setup",
   "generate" : "jswrap_i2c_setup",
   "params" : [
-    ["options","JsVar",["[optional] A structure containing extra information on initialising the I2C port","```{scl:pin, sda:pin, bitrate:100000}```","You can find out which pins to use by looking at [your board's reference page](#boards) and searching for pins with the `I2C` marker. Note that 400kHz is the maximum bitrate for most parts."]]
+    ["options","JsVar",["[optional] A structure containing extra information on initialising the I2C port","```{scl:pin, sda:pin, bitrate:100000}```","You can find out which pins to use by looking at [your board's reference page](/Reference#hardware) and searching for pins with the `I2C` marker. Note that 400kHz is the maximum bitrate for most parts."]]
   ]
 }
 Set up this I2C port

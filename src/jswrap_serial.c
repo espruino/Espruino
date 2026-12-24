@@ -284,7 +284,7 @@ The second argument can contain:
 ```
 
 You can find out which pins to use by looking at [your board's reference
-page](#boards) and searching for pins with the `UART`/`USART` markers.
+page](/Reference#hardware) and searching for pins with the `UART`/`USART` markers.
 
 If not specified in options, the default pins are used for rx and tx (usually
 the lowest numbered pins on the lowest port that supports this peripheral). `ck`
