@@ -326,6 +326,10 @@ static int jsjGetVarOffset(int varIndex) {
 static JsVar *jsjFindBuiltIn(JsVar *name) {
   char tokenName[JSLEX_MAX_TOKEN_LENGTH];
   jsvGetString(name, tokenName, sizeof(tokenName));
+  // jswFindBuiltIn adds built-in objects (eg 'Math') to root when they're first used - reuse that one, don't add another
+  JsVar *v = jsvObjectGetChildIfExists(execInfo.root, tokenName);
+  if (jsvIsNativeObject(v)) return v;
+  jsvUnLock(v);
   return jsvSkipNameAndUnLock(jswFindBuiltIn(execInfo.root, execInfo.root, tokenName));
 }
 
