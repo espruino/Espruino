@@ -742,9 +742,14 @@ bool jsjFactorMember(JsVar *builtin) {
               JsnArgumentType returnType = argType&JSWAT_MASK;
               JsnArgumentType arg1Type = (argType>>JSWAT_BITS)&JSWAT_MASK;
               bool noOtherArgs = (argType&~(JSWAT_MASK | (JSWAT_MASK<<JSWAT_BITS) | JSWAT_THIS_ARG)) == 0;
-              if (isFunctionCall && jsjIsSupportedArgType(returnType) && jsjIsSupportedArgType(arg1Type) && noOtherArgs) {
-                bool hasThis = argType & JSWAT_THIS_ARG;
+              bool hasThis = argType & JSWAT_THIS_ARG;
+              // int/float args are only handled for functions without 'this' (eg. Math.cos) - a double with 'this' would need r2:r3
+              bool argNeedsConvert = arg1Type==JSWAT_INT32 || arg1Type==JSWAT_JSVARFLOAT;
+              if (isFunctionCall && jsjIsSupportedArgType(returnType) && jsjIsSupportedArgType(arg1Type) && noOtherArgs &&
+                  !(hasThis && argNeedsConvert)) {
                 // handle supported args+return type only
+                bool argNeedsUnlock = false; // JsVar argument in regArg, unlocked after the call
+                int regArg = 0;
                 JSP_ASSERT_MATCH('(');
                 if (arg1Type) {
                   DEBUG_JIT_EMIT("; FUNCTION CALL NATIVE WITH ARGUMENT\n");
@@ -756,35 +761,60 @@ bool jsjFactorMember(JsVar *builtin) {
                   }
                 } else DEBUG_JIT_EMIT("; FUNCTION CALL NATIVE\n");
                 jsjFactorFunctionIgnoreRemainingArguments();
-                // void this.fn()
-                int argReg = hasThis ? 1 : 0;
-                if (arg1Type) {
-                  if (arg1Type == JSWAT_JSVAR) jsjPopNoName(argReg);
-                  else if (arg1Type == JSWAT_BOOL) jsjPopAsBool(argReg);
-                  else {
-                    jsExceptionHere(JSET_ERROR, "Unknown arg typoe");
-                    assert(0); // FIXME different arg types!
+                if (hasThis) { // void this.fn(arg)
+                  if (arg1Type) {
+                    if (arg1Type == JSWAT_JSVAR) jsjPopNoName(1);
+                    else jsjPopAsBool(1); // JSWAT_BOOL
+                  }
+                  jsjPopNoName(0); // parent
+                } else { // void fn(arg)
+                  /* The parent (eg. 'Math') is on the stack below the argument. Pop the argument into
+                  a free register first, so that unlocking the parent doesn't clobber it */
+                  bool argIsInt = false;
+                  argNeedsUnlock = arg1Type == JSWAT_JSVAR; // native functions don't unlock their arguments
+                  if (arg1Type) {
+                    regArg = jsjcClaimFreeReg();
+                    JsjValueType t = jsjcGetTopType();
+                    if (arg1Type == JSWAT_BOOL) jsjPopAsBool(regArg);
+                    else if (arg1Type == JSWAT_INT32 && (t==JSJVT_INT || t==JSJVT_BOOL)) {
+                      jsjcPop(regArg); // already an int - just pass it through
+                      argIsInt = true;
+                    } else jsjPopNoName(regArg); // JsVar (int/float args are converted below)
+                  }
+                  jsjPopAndUnLock(); // parent
+                  if (arg1Type) {
+                    jsjcMov(0, regArg);
+                    if (!argNeedsUnlock) jsjcReturnFreeReg(regArg);
+                    if (arg1Type == JSWAT_INT32 && !argIsInt) jsjcCall(jsvGetIntegerAndUnLock);
+                    else if (arg1Type == JSWAT_JSVARFLOAT) jsjcCall(jsvGetFloatAndUnLock); // double in r0:r1
                   }
                 }
-                if (hasThis) {
-                  jsjPopNoName(0); // parent
-                } else jsjPopAndUnLock(); // FIXME this'll clobber r0 :(
                 jsjcCall(fn->varData.native.ptr);
                 JsnArgumentType returnType = fn->varData.native.argTypes&JSWAT_MASK;
+                JsjValueType pushType;
                 if (returnType == JSWAT_VOID) {
-                  jsjcLiteral32(0, 0); // ensure we push 'undefined' for void
-                  jsjcPush(0, JSJVT_UNDEFINED);
-                } else if (returnType == JSWAT_INT32) {
-                  jsjcPush(0, JSJVT_INT);
+                  pushType = JSJVT_UNDEFINED;
+                } else if (returnType == JSWAT_INT32 || returnType == JSWAT_BOOL) {
+                  pushType = JSJVT_INT;
                 } else if (returnType == JSWAT_JSVARFLOAT) {
                   jsjcCall(jsvNewFromFloat);
-                  jsjcPush(0, JSJVT_JSVAR_NO_NAME);
-                } else if (returnType == JSWAT_BOOL) {
-                  jsjcPush(0, JSJVT_INT);
+                  pushType = JSJVT_JSVAR_NO_NAME;
                 } else {
                   assert(returnType==JSWAT_JSVAR);
-                  jsjcPush(0, JSJVT_JSVAR_NO_NAME);
+                  pushType = JSJVT_JSVAR_NO_NAME;
                 }
+                if (argNeedsUnlock) { // unlock the JsVar argument, keeping the return value
+                  int regRet = jsjcClaimFreeReg();
+                  jsjcMov(regRet, 0);
+                  jsjcMov(0, regArg);
+                  jsjcCall(jsvUnLock);
+                  jsjcMov(0, regRet);
+                  jsjcReturnFreeReg(regRet);
+                  jsjcReturnFreeReg(regArg);
+                }
+                if (returnType == JSWAT_VOID)
+                  jsjcLiteral32(0, 0); // ensure we push 'undefined' for void
+                jsjcPush(0, pushType);
               } else {
                 int regTmp = jsjcClaimFreeReg();
                 jsjPopNoName(regTmp); // parent
