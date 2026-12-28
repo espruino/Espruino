@@ -5018,8 +5018,8 @@ bool jswrap_banglejs_idle() {
           jsiQueueObjectCallbacks(bangle, JS_EVENT_PREFIX"HRM-raw", &o, 1);
           jsvUnLock(o);
         }
-        hrmSampleCount = 0;
       }
+      hrmSampleCount = 0;
     }
     if (bangleTasks & JSBT_HRM_DATA) {
       JsVar *o = jsvNewObject();
